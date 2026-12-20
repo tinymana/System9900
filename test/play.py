@@ -6,6 +6,9 @@ CLERK = r'''
 async (days) => {
   const M = SIM, A = APP, T = TERM, log = {}, lost = [], bad = [];
   const type = s => { for (const ch of String(s)) T.key(ch); }, key = k => T.key(k), tab = () => T.key('Tab');
+  const to = id => { for (let k = 0; k < 60 && !(T.on() && T.on().id === id); k++) tab(); if (!T.on() || T.on().id !== id) bad.push(A.scr + ': no field ' + id); };
+  const put = o => { for (const k in o) if (o[k] !== '' && o[k] != null) { to(k); key('Backspace'); type(o[k]); } };
+  const me = { init: 'ROB', pin: '123' };
   const cmd = s => { key('Escape'); type(s); key('Enter'); };
   const d6 = d => M.fmt(d).replace(/\//g, '');
   const look = () => { // the display must never hold junk
@@ -28,21 +31,30 @@ async (days) => {
   function solve(t) {
     const S = M.S; if (S.cur !== t.code) { key('Escape'); type(t.code); key('F3'); }
     const r = M.R(t.code), x = t.res && M.res(r, t.res[0]), o = t.acct && M.owner(r, t.acct);
-    if (t.want) { let a = t.want.lo, u; for (; a <= t.want.hi && !(u = best(r, null, t.want.utype, a, t.want.n)); a++); if (!u) return false;
-      if (u.type === t.want.utype) { cmd('5'); type(d6(a)); type(t.want.n); if (t.want.n < 10) tab(); type(t.want.utype); key('Enter'); look(); const i = A.c.items.findIndex(q => q.u === u.u); for (let k = 0; k < i; k++) tab(); type('1'); key('Enter'); look(); type(t.want.last); tab(); type(t.want.first); key('Enter'); }
-      else { cmd('2'); type(t.want.last); tab(); type(t.want.first); tab(); type(d6(a)); type(t.want.n); tab(); type(t.want.utype); key('Enter'); look(); type(u.u); key('Enter'); }
-      look(); return true; }
-    if (t.list) { cmd('3'); let first = true; t.list.forEach((g, i) => { if (t.ok && t.ok[i]) return; const u = best(r, null, g.utype, g.arr, g.n); if (!u) return; if (first) { type(g.type); if (g.type === 'II') tab(); } first = false; type(g.conf); if (g.conf.length < 8) tab(); type(g.last); tab(); type(g.first); if (g.first.length < 14) tab(); type(d6(g.arr)); type(g.n); tab(); type(g.utype); key('Enter'); look(); type(u.u); key('Enter'); look(); }); return true; }
+    if (t.want) {
+      let a = t.want.lo, u; for (; a <= t.want.hi && !(u = best(r, null, t.want.utype, a, t.want.n)); a++); if (!u) return false;
+      const w = t.want, d = t.d || {}, who = { last: w.last, first: w.first, addr: d.addr, city: d.city, phone: d.phone, email: d.email, ct: d.ct, c4: d.c4, cx: d.cx };
+      if (t.acct) { // bonus time, from the owner's record
+        cmd('13 ' + t.acct); look(); type('A'); key('Enter'); look(); put({ from: d6(a), n: w.n }); key('Enter'); look(); const i = A.c.items.findIndex(q => q.u === u.u); if (i < 0) { cmd('2'); put({ ...me, refer: 'OWNER', arr: d6(a), n: w.n, code: 'BT', utype: w.utype, conf: t.acct }); key('Enter'); look(); put({ unit: u.u }); key('Enter'); return true; }
+        to('o' + i); type('2'); key('Enter'); look(); put(me); key('Enter'); look(); if (A.scr === 'BOOK') { key('Enter'); look(); } return true;
+      }
+      if (u.type === w.utype && w.code !== 'VT') { cmd('5'); put({ from: d6(a), n: w.n, type: w.utype }); key('Enter'); look(); const i = A.c.items.findIndex(q => q.u === u.u); to('o' + i); type('1'); key('Enter'); look(); put({ ...me, code: w.code, ...who }); key('Enter'); look(); if (A.c.pre && A.c.pre.last) key('Enter'); }
+      else { cmd('2'); put({ ...me, refer: w.type === 'OWN' ? 'OWNER' : 'RENT', arr: d6(a), n: w.n, code: w.code, utype: w.utype, ...who }); key('Enter'); look(); if (M.S.today.trips % 2) put({ unit: u.u }); key('Enter'); }
+      look(); return true;
+    }
+    if (t.list) { cmd('3'); let first = true; t.list.forEach((g, i) => { if (t.ok && t.ok[i]) return; const u = best(r, null, g.utype, g.arr, g.n); if (!u) return; put({ ...(first ? { ...me, refer: DATA.REFER[g.type] } : {}), arr: d6(g.arr), n: g.n, utype: g.utype, conf: g.conf, last: g.last, first: g.first }); first = false; key('Enter'); look(); key('Enter'); look(); }); return true; }
+    if (t.kind === 'BADRATE') { cmd('1 ' + x.id); type('1'); key('Enter'); look(); put({ ...me, rate: t.rate.toFixed(2) }); key('Enter'); look(); return true; }
+    if (t.kind === 'CONFIRM') { cmd('1 ' + x.id); type('2'); key('Enter'); look(); put({ email: t.email }); key('Enter'); type('3'); key('Enter'); look(); put({ cfm: '2' }); key('Enter'); look(); type('4'); key('Enter'); look(); type('EMAILED'); key('Enter'); look(); return true; }
     if (['NOROOM', 'SPLIT', 'OVERBOOK'].includes(t.kind)) { for (const i of t.res) { const y = M.res(r, i); if (M.whole(r, y)) continue; const u = best(r, y, y.utype, y.arr, y.n); if (u) blockBy(y, u.u); else if (M.split(y)) untangle(r, y); } return true; }
-    if (t.kind === 'WRONGWEEK') { cmd('1 ' + x.id); key('F2'); tab(); tab(); type(''); T.focus('arr'); type(d6(t.arr)); key('Enter'); look(); if (!M.whole(r, x)) { const u = best(r, x, x.utype, x.arr, x.n); if (u) { key('F7'); type(u.u); key('Enter'); } } return true; }
+    if (t.kind === 'WRONGWEEK') { cmd('1 ' + x.id); type('1'); key('Enter'); look(); put({ ...me, arr: d6(t.arr) }); key('Enter'); look(); if (!M.whole(r, x)) { const u = best(r, x, x.utype, x.arr, x.n); if (u) { key('F7'); type(u.u); key('Enter'); } } return true; }
     const wk = f => { cmd('13 ' + o.id); look(); const i = o.weeks.findIndex(f); for (let k = 0; k < i; k++) tab(); };
     if (t.kind === 'PAYMENT') { wk(() => 1); type('P'); key('Enter'); look(); type(t.amt); tab(); type('CK'); key('Enter'); }
     if (t.kind === 'ADDRESS') { wk(() => 1); key('F2'); look(); type(t.addr); tab(); type(t.city); key('Enter'); }
-    if (t.kind === 'OWNERBOOK') { const w = o.weeks.find(w => w.kind === 'FLOAT' && w.st === 'OPEN' && !w.agree); if (!w || !best(r, null, w.type, t.arr, 7)) return false; wk(q => q === w); type('A'); key('Enter'); type(d6(t.arr)); key('Enter'); look(); type('1'); key('Enter'); }
+    if (t.kind === 'OWNERBOOK') { const w = o.weeks.find(w => w.kind === 'FLOAT' && w.st === 'OPEN' && !w.agree); if (!w || !best(r, null, w.type, t.arr, 7)) return false; wk(q => q === w); type('A'); key('Enter'); put({ from: d6(t.arr), n: 7 }); key('Enter'); look(); if (!A.c.items.length) { cmd('2'); put({ ...me, refer: 'OWNER', arr: d6(t.arr), n: 7, code: 'RT', utype: w.type, conf: o.id }); key('Enter'); look(); key('Enter'); look(); return true; } to('o0'); type('1'); key('Enter'); look(); put(me); key('Enter'); look(); if (A.scr === 'BOOK') key('Enter'); }
     if (t.kind === 'BANK') { wk(w => w.st === 'OPEN' && !w.agree); type('B'); key('Enter'); look(); type(t.co); key('Enter'); }
     if (t.kind === 'AGREE') { wk(w => w.st === 'OPEN' && !w.agree); type('R'); key('Enter'); look(); type('Y'); key('Enter'); }
-    if (t.kind === 'NOTE') { wk(() => 1); type('N'); key('Enter'); look(); type('guest says ' + t.word); key('Enter'); }
-    if (t.kind === 'CANCEL') { cmd('1 ' + x.id); key('F10'); key('F10'); }
+    if (t.kind === 'NOTE') { wk(() => 1); type('N'); key('Enter'); look(); key('F1'); look(); put({ ...me, note: 'guest says ' + t.word }); key('Enter'); look(); key('F4'); type('O'); key('Enter'); look(); const h = M.bookings(r, o.id); if (h.length) { type(h[h.length - 1].id); key('Enter'); look(); if (A.scr !== 'RES' || A.c.id !== h[h.length - 1].id) bad.push('history did not open ' + h[h.length - 1].id); } }
+    if (t.kind === 'CANCEL') { cmd('1 ' + x.id); type('10'); key('Enter'); look(); type('10'); key('Enter'); look(); }
     if (t.kind === 'REPAIR') { for (let d = t.from2; d < t.from2 + t.n; d++) for (const y of M.inUnit(r, t.unit, d)) { const u = M.freeUnits(r, y.utype, y.arr, y.n, y, true).find(u => u.u !== t.unit); if (u) blockBy(y, u.u); } cmd('6'); type(t.unit); if (String(t.unit).length < 3) tab(); type(d6(t.from2)); type(t.n); tab(); type('REPAIR'); key('Enter'); look(); }
     if (t.kind === 'CHECKIN') {
       const w = x.owner && M.owner(r, x.owner); if (w && w.bal) { cmd('13 ' + w.id); type('P'); key('Enter'); type(w.bal); tab(); key('Enter'); }
@@ -71,7 +83,7 @@ with sync_playwright() as p:
     g.on('pageerror', lambda e: errs.append(str(e)))
     g.goto((ROOT / 'index.html').as_uri()); g.wait_for_timeout(400)
     g.evaluate("localStorage.setItem('system9900.sound','off')"); g.reload(); g.wait_for_timeout(400)
-    g.keyboard.type('ROBOT'); g.keyboard.press('Enter')
+    g.keyboard.type('ROB123'); g.keyboard.press('Enter')
     r = g.evaluate(CLERK, days)
     for k, v in r['log'].items(): print(f"{k:10} seen {v['seen']:3}  done {v['done']:3}  truly full {v.get('full', 0):3}  trips each {v['trips'] / max(1, v['seen']):.1f}")
     print('not solved:', len(r['lost'])); print('\n'.join(r['lost'][:12])); print('junk on screen:', r['bad'][:5]); print('script errors:', errs[:5])

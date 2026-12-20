@@ -79,6 +79,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:22px;max-width:1
 .slip h2{margin:0 0 10px;font:700 19px/1.1 var(--ui)}
 .slip p{margin:0}
 .msg{font:400 22px/1.28 var(--hand);text-wrap:pretty}
+.info{margin-top:10px!important;font:15px/1.4 var(--mono);color:#5e1c2d}
 .huh{font:400 21px/1.25 var(--hand);color:#b3200f;margin-top:10px!important}
 .phone{background:var(--pink);border-radius:2px}
 .phone h2{text-align:center;border-bottom:2px solid #9b3d52;color:#8a2940;padding-bottom:8px}

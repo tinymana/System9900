@@ -30,6 +30,9 @@ function solve(t) {
   const S = M.S, r = M.R(t.code), x = t.res && M.res(r, t.res[0]), o = t.acct && M.owner(r, t.acct);
   const put = (w, lo, hi) => { for (let a = lo; a <= hi; a++) { const u = M.freeUnits(r, w.utype, a, w.n, null, true)[0]; if (u) return !M.book(r, { ...w, lo: undefined, arr: a, unit: u.u, by: 'DESK' }).err; } return false; };
   switch (t.kind) {
+    case 'BADRATE': x.rate = t.rate; return true;
+    case 'CONFIRM': x.email = t.email; x.confirm = '2'; return true;
+    case 'BONUS': return put({ ...t.want, owner: t.acct }, t.want.lo, t.want.hi);
     case 'RENTAL': case 'FLEX': return put(t.want, t.want.lo, t.want.hi);
     case 'INBOUND': return t.list.every((g, i) => (t.ok && t.ok[i]) || put(g, g.arr, g.arr));
     case 'NOROOM': case 'SPLIT': case 'OVERBOOK': { const l = t.res.map(i => M.res(r, i)); for (const y of l) if (!M.whole(r, y) && !fit(r, y) && M.split(y)) untangle(r, y); return l.every(y => M.whole(r, y)) || rearrange(r, l); }

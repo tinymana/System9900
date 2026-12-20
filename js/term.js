@@ -23,7 +23,7 @@
   };
   T.right = (r, c, s, a, hot) => T.put(r, c - String(s).length + 1, s, a, hot);
   T.mid = (r, s, a) => T.put(r, 1 + Math.floor((COLS - s.length) / 2), s, a);
-  // kind: '' any text, 'num' digits, 'amt' digits and a point, 'date' mm/dd/yy
+  // kind: '' any text, 'num' digits, 'pin' digits that never show, 'amt' digits and a point, 'date' mm/dd/yy
   T.field = (id, r, c, len, val = '', kind = '') => {
     const f = { id, r, c, len, kind, v: Array(len).fill(' ') };
     if (kind === 'date') { len = f.len = 8; f.v = [...'  /  /  ']; }
@@ -51,7 +51,7 @@
     if (!f) return inhibit('CURSOR IN PROTECTED AREA OF DISPLAY');
     k = f.id === 'note' ? k : k.toUpperCase();
     if (f.kind === 'date') { if (k === '/' || k === '-') return; if (!/\d/.test(k)) return inhibit('TYPE DATES AS MMDDYY'); }
-    else if (f.kind === 'num' && !/[\d]/.test(k)) return inhibit('FIELD REQUIRES NUMERIC CHARACTERS');
+    else if ((f.kind === 'num' || f.kind === 'pin') && !/[\d]/.test(k)) return inhibit('FIELD REQUIRES NUMERIC CHARACTERS');
     else if (f.kind === 'amt' && !/[\d.]/.test(k)) { if (k === '$' || k === ',') return; return inhibit('FIELD REQUIRES NUMERIC CHARACTERS'); }
     let i = T.c - f.c;
     if (T.fresh && i === 0) f.v = f.kind === 'date' ? [...'  /  /  '] : Array(f.len).fill(' ');
@@ -99,7 +99,7 @@
   const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
   T.paint = () => {
     const C = ch.map(a => a.slice()), A = at.map(a => a.slice());
-    for (const f of T.fields) f.v.forEach((x, i) => { C[f.r][f.c + i] = x; A[f.r][f.c + i] = (f.a || 'g') + 'U'; });
+    for (const f of T.fields) f.v.forEach((x, i) => { C[f.r][f.c + i] = f.kind === 'pin' ? ' ' : x; A[f.r][f.c + i] = (f.a || 'g') + 'U'; });
     for (const h of T.hots) for (let i = 0; i < h.n; i++) if (!A[h.r][h.c + i].includes('H')) A[h.r][h.c + i] += 'H';
     if (T.lock) { const s = ' ' + T.lock + ' '; for (let i = 0; i < COLS; i++) { C[22][1 + i] = s[i] || ' '; A[22][1 + i] = i < s.length ? 'wR' : 'g'; } }
     for (let r = 1; r <= ROWS; r++) {
@@ -112,7 +112,7 @@
     oiaEl.innerHTML = `<span>MW</span><span>${T.lock ? '<b>X II</b>' : ''}</span><span>${T.ins ? '^' : ''}</span><span>${esc(T.oia)}</span><span>${String(T.r).padStart(2, '0')}/${String(T.c).padStart(3, '0')}</span>`;
     T.onMove();
   };
-  T.text = () => ch.slice(1).map((row, r) => { const a = row.slice(1); for (const f of T.fields) if (f.r === r + 1) f.v.forEach((x, i) => { a[f.c - 1 + i] = x; }); return a.join(''); }).join('\n');
+  T.text = () => ch.slice(1).map((row, r) => { const a = row.slice(1); for (const f of T.fields) if (f.r === r + 1 && f.kind !== 'pin') f.v.forEach((x, i) => { a[f.c - 1 + i] = x; }); return a.join(''); }).join('\n');
   T.cellAttr = (r, c) => at[r][c];
   G.TERM = T;
 })(globalThis);

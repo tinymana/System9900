@@ -12,13 +12,27 @@
   const CITY = ['RIVERSIDE CA 92501', 'FRESNO CA 93701', 'TUCSON AZ 85701', 'RENO NV 89501', 'BOISE ID 83702', 'MESA AZ 85201', 'SALEM OR 97301', 'PROVO UT 84601', 'TACOMA WA 98402', 'DENVER CO 80202', 'EL PASO TX 79901', 'OMAHA NE 68102'];
 
   const RESORTS = {
-    PDC: { name: 'PELICAN DUNES CLUB', place: 'ON THE BEACH', units: '101ST 102ST 103ST 104ST 201:1B 202:1B 203:1B 204:1B 205:1B 301:2B 302:2B 303:2B', views: ['GARDEN', 'OCEAN', 'COURTYARD'] },
-    LTL: { name: 'LAKE TIMBER LODGE', place: 'IN THE PINES', units: '1:1B 2:1B 3:1B 4:1B 5:1B 6:2B 7:2B 8:2B 9:2B 10:2B', views: ['LAKE', 'FOREST'] },
-    SGR: { name: 'SAGUARO RIM VILLAS', place: 'IN THE DESERT', units: '11ST 12ST 13ST 14ST 21:1B 22:1B 23:1B 24:1B 31:2B 32:2B 33:2B 34:2B', views: ['MESA', 'POOL'] },
+    PDC: { name: 'PELICAN DUNES CLUB', place: 'ON THE BEACH', dep: 1, hours: 72, units: '101ST 102ST 103ST 104ST 201:1B 202:1B 203:1B 204:1B 205:1B 301:2B 302:2B 303:2B', views: ['GARDEN', 'OCEAN', 'COURTYARD'] },
+    LTL: { name: 'LAKE TIMBER LODGE', place: 'IN THE PINES', dep: 0, hours: 24, units: '1:1B 2:1B 3:1B 4:1B 5:1B 6:2B 7:2B 8:2B 9:2B 10:2B', views: ['LAKE', 'FOREST'] },
+    SGR: { name: 'SAGUARO RIM VILLAS', place: 'IN THE DESERT', dep: 1, hours: 168, units: '11ST 12ST 13ST 14ST 21:1B 22:1B 23:1B 24:1B 31:2B 32:2B 33:2B 34:2B', views: ['MESA', 'POOL'] },
   };
   const TYPES = ['ST', '1B', '2B'];
   const TYPENAME = { ST: 'studio', '1B': '1-bedroom', '2B': '2-bedroom' };
   const MARKET = { ST: 89, '1B': 129, '2B': 179 };
+
+  // What the stay is. f is the share of the nightly rate the code charges; who may use it is in "for".
+  const CODES = {
+    RT: { name: 'REGULAR TIME', f: 0, for: ['OWN'] }, BT: { name: 'BONUS TIME', f: .5, for: ['OWN'] }, VT: { name: 'VACATION TIME', f: .7, for: ['OWN'] }, RV: { name: 'RENTED BY OWNER', f: 0, for: ['OWN', 'RNT'] },
+    R1: { name: 'RACK', f: 1, for: ['RNT'] }, R2: { name: 'AAA', f: .9, for: ['RNT'] }, R3: { name: 'WEEKLY', f: .85, for: ['RNT'] }, R4: { name: 'CORPORATE', f: .8, for: ['RNT'] }, R5: { name: 'LAST MINUTE', f: .7, for: ['RNT'] },
+    EX: { name: 'EXCHANGE', f: 0, for: ['RCI', 'II', 'OTH'] },
+  };
+  const REFER = { OWN: 'OWNER', RCI: 'RCI', II: 'II', OTH: 'OTHER', RNT: 'RENT' };
+
+  // Initials found in old notes: people at the resort desk, and the call center (CC).
+  const STAFF = { desk: ['KMS', 'RTB', 'LJP', 'DAL', 'MGV', 'TAC'], cc: ['CJW', 'SRD', 'BNH', 'PAM', 'EVO', 'JLT'], old: ['HWB', 'GLO', 'NED', 'VIV'] };
+  const OLDNOTES = ['CALLED RE MAINT FEE. EXPLAINED IT AGAIN', 'WANTS SAME UNIT AS LAST YEAR', 'LEFT MSG ON MACHINE', 'MAIL CAME BACK. NEED NEW ADDRESS', 'NEW ADDRESS UPDATED', 'SENT COPY OF DEED', 'FEE PD BY PHONE', 'FEE PD BY CHECK, MAILED RECEIPT', 'POOL WAS CLOSED. GAVE LATE CHECKOUT',
+    'ASKED ABOUT SELLING WEEK. TOLD WE DO NOT BUY BACK', 'ASKED FOR MGR. MGR AT LUNCH', 'MGR CALLED BACK. ALL SET', 'DO NOT PUT NEAR THE ELEVATOR', 'SPELLING OF LAST NAME CORRECTED', 'REMINDED THEM ABOUT CHECK IN TIME', 'WILL BE LATE, LEAVE KEY IN DROP BOX', 'VERY NICE COUPLE', 'WANTS BONUS TIME IN SPRING. WILL CALL',
+    'NO BONUS TIME OPEN. PUT ON WAIT LIST', 'EXPLAINED HOW TO BANK WITH RCI', 'EXPLAINED HOW TO BANK WITH II', 'CHANGED WEEK, SEE RES', 'LOST SWIM TRUNKS. NOT FOUND', 'FOUND SWIM TRUNKS. MAILED', 'SAYS HE NEVER GOT THE NEWSLETTER', 'SON WILL USE THE WEEK THIS YEAR', 'TRANSFERRED FROM CALL CENTER', 'CALLED THE WRONG RESORT'];
 
   const UPGRADES = [
     { id: 'BEDS', name: 'NEW MATTRESSES THROUGHOUT', cost: 1800, does: 'GUEST RATING +4' },
@@ -37,23 +51,26 @@
 
   // Short procedures shown on a ticket. Keys refer to the green screen.
   const HOW = {
-    RENTAL: ['Menu 5 shows which units are open for the dates.', 'Put 1 beside a unit to book it (or use menu 2).', 'Type the name and press Enter.'],
-    FLEX: ['Menu 5: try arrival dates in the range until a unit is open for the whole stay.', 'Put 1 beside the unit, type the name, press Enter.'],
-    INBOUND: ['Menu 3.', 'Key each guest exactly as it reads on the fax, then press Enter.', 'Pick an open unit from the list on the right.'],
+    RENTAL: ['Menu 5 shows which units are open for the dates.', 'Put 1 beside a unit to book it (or use menu 2).', 'Type your initials and code, then the caller\'s name and address. Code R1 to R5 fills in the rate.', 'Enter finds a room. Enter again gives you the reservation number.'],
+    FLEX: ['Menu 5: try arrival dates in the range until a unit is open for the whole stay.', 'Put 1 beside the unit, then fill in the reservation.'],
+    INBOUND: ['Menu 3. Type your initials, your code and where they refer from.', 'Key each guest exactly as it reads on the fax, then press Enter.', 'Enter again takes the room it found.'],
     NOROOM: ['Menu 1 and the reservation number.', '7 at the bottom is Block/Unblock.', 'Type a room, or leave it blank to find the closest open one.'],
     SPLIT: ['Menu 4 shows the chart. Find who is in the way.', 'Unblock the stay in the way: U and its number.', 'Block each stay into one unit: B, number, unit.'],
     OVERBOOK: ['Menu 4: the red nights are sold twice.', 'Move one of the two: B, its number, an open unit.', 'A bigger unit is fine.'],
-    WRONGWEEK: ['Menu 1 and the reservation number.', 'F2 to change the arrival date, then Enter.', 'If the room dropped off, 7 to block another.'],
+    WRONGWEEK: ['Menu 1 and the reservation number.', '1, your initials and code, then the new start date.', 'If the room dropped off, 7 to block another.'],
     PAYMENT: ['Menu 13 and the account number.', 'P on the week line, type the amount, Enter.'],
     ADDRESS: ['Menu 13 and the account number.', 'F2 unlocks the address. Type over it, Enter.'],
-    OWNERBOOK: ['Menu 13 and the account number (F2 finds a name).', 'A beside the floating week.', 'Enter the date, then 1 beside an open unit.'],
+    OWNERBOOK: ['Menu 13 and the account number (F2 finds a name).', 'A beside the floating week.', 'Enter the date, then 1 beside an open unit.', 'Type your initials and code, Enter.'],
     BANK: ['Menu 13 and the account number.', 'B beside the open week, pick the company, Enter.'],
     AGREE: ['Menu 13 and the account number.', 'R beside the open week, answer Y, Enter.'],
-    NOTE: ['Menu 13 and the account number.', 'N on the week line, type the note, Enter.'],
-    CANCEL: ['Menu 1 and the reservation number.', 'F10 cancels it. Press F10 again to confirm.'],
+    NOTE: ['Menu 13 and the account number.', 'N on the week line, then F1.', 'Your initials, your code, the note, Enter.'],
+    CANCEL: ['Menu 1 and the reservation number.', '10 cancels it. Type 10 again to confirm.'],
+    BONUS: ['Menu 13 and the account number.', 'A beside any week, then the date and nights.', '2 beside an open unit books it as bonus time, half the nightly rate.'],
+    BADRATE: ['Menu 1 and the reservation number.', '1, your initials and code, then type over the rate.'],
+    CONFIRM: ['Menu 1 and the reservation number.', '2 to add the email address.', '3 to open the payment part. Confirmation 2 sends it by email.'],
     REPAIR: ['Move anyone booked in those nights to another unit first (menu 4).', 'Menu 6: unit, first night, nights, Enter.'],
     CHECKIN: ['Menu 8 lists today\'s arrivals.', 'C beside the name, Enter. Several at once is fine.', 'Unit not clean? Menu 11 puts it first in line.'],
   };
 
-  G.DATA = { LAST, FIRST, STREET, CITY, RESORTS, TYPES, TYPENAME, MARKET, UPGRADES, THANKS, DALE, HOW };
+  G.DATA = { LAST, FIRST, STREET, CITY, RESORTS, TYPES, TYPENAME, MARKET, UPGRADES, CODES, REFER, STAFF, OLDNOTES, THANKS, DALE, HOW };
 })(globalThis);

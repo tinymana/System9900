@@ -72,7 +72,7 @@
   const show = (r, c, label, w, val, a = 'g', hot) => { lead(r, c, label, w); T.put(r, c + w + 1, val, a, hot); };
   const row = (r, cells) => cells.forEach(([c, s, a, hot]) => T.put(r, c, s == null ? '' : s, a || 'g', hot));
   const cut = (s, n) => String(s).slice(0, n);
-  const hue = { OWN: 'g', RCI: 'y', II: 'p', RNT: 't' };
+  const hue = { OWN: 'g', RCI: 'y', II: 'p', OTH: 'b', RNT: 't' };
   // A scrolling list ("subfile"). draw(item, row) fills a line; codes typed in Opt fields come back as o0, o1...
   function list(c, items, r0, rows, draw, none = 'NOTHING TO LIST') {
     c.n = items.length; c.rows = rows; c.top = Math.max(0, Math.min(c.top || 0, Math.floor(Math.max(0, items.length - 1) / rows) * rows)); c.items = items;
@@ -90,7 +90,40 @@
   const utype = (v, id) => { const t = (v[id] || '').toUpperCase(); if (!D.TYPES.includes(t)) { A.err('UNIT TYPE IS ST, 1B OR 2B', id); return ''; } return t; };
   const flagAt = (r, c, x) => { const f = M.flag(R(), x); if (f) T.put(r, c, f, f === 'OVERBOOK' || f === 'UNIT SHUT' ? 'rR' : 'yR'); };
 
-  const MENU = [[1, 'Search by Reservation Number', 'FIND'], [2, 'New Rental Reservation', 'BOOK', { type: 'RNT' }], [3, 'Exchange Inbound Entry  (RCI / II)', 'BOOK', { type: 'EXC' }], [4, 'Room Control Chart', 'CHART'], [5, 'Availability Search', 'AVAIL'],
+  // The top line of a reservation, in the order it was always keyed.
+  const TOP = [['init', 'Initials', 2, 3], ['pin', '', 6, 3, 'pin'], ['refer', 'Refer', 12, 5], ['rate', 'Rate', 19, 7, 'amt'], ['arr', 'Start', 28, 8, 'date'], ['n', 'Nts', 38, 2, 'num'], ['end', 'End', 42, 8, 'date'], ['code', 'Code', 52, 2], ['utype', 'Type', 58, 2], ['conf', 'Conf/Acct', 64, 8]];
+  const topVals = x => ({ init: x.by, refer: D.REFER[x.type], rate: x.rate ? x.rate.toFixed(2) : '', arr: fmt(x.arr), n: x.n, end: fmt(M.end(x)), code: x.code, utype: x.utype, conf: x.owner || x.conf });
+  const topPart = (v, edit) => TOP.forEach(([id, l, c, len, kind]) => { T.put(4, c, l, 't'); if (edit) T.field(id, 5, c, len, v[id], kind); else T.put(5, c, id === 'pin' ? '' : v[id], id === 'code' ? 'w' : 'g'); });
+  function namePart(v, edit) { const f = (r, c, l, w, id, len) => edit ? ask(r, c, l, w, id, len, v[id]) : show(r, c, l, w, v[id]); f(7, 2, 'Last name', 18, 'last', 18); f(7, 44, 'First name', 14, 'first', 14); f(8, 2, 'Address', 18, 'addr', 30); f(9, 2, 'City ST ZIP', 18, 'city', 26); f(10, 2, 'Phone', 18, 'phone', 12); f(10, 36, 'Email', 10, 'email', 32); }
+  function cardFields(v) { lead(13, 2, 'Card  VI MC AX DS', 22); T.field('ct', 13, 25, 2, v.ct); T.put(13, 29, 'Last 4', 't'); T.field('c4', 13, 36, 4, v.c4, 'num'); T.put(13, 42, 'Exp', 't'); T.field('cx', 13, 46, 4, v.cx, 'num'); }
+  function codeHelp() { T.put(18, 2, 'Refer', 't'); T.put(18, 9, 'OWNER  RCI  II  OTHER  RENT', 'b'); T.put(19, 2, 'Code', 't'); T.put(19, 9, 'RT=Regular  BT=Bonus 50%  VT=Vacation 30% off  RV=Rented by owner', 'b'); T.put(20, 9, 'EX=Exchange  R1=Rack  R2=AAA  R3=Weekly  R4=Corporate  R5=Last minute', 'b'); }
+  // Initials and the 3-digit code. The code never shows on the screen.
+  function whoIs(v) {
+    const k = (v.init || '').toUpperCase(), on = M.S.staff; if (!/^[A-Z]{3}$/.test(k)) return A.err('ENTER YOUR 3 INITIALS TO START IT', 'init');
+    if (!on[k]) return A.err(k + ' IS NOT ON FILE. SIGN ON ONCE TO ADD YOURSELF', 'init'); if (on[k] !== v.pin) return A.err(v.pin ? 'THAT CODE DOES NOT GO WITH ' + k : 'ENTER YOUR 3 DIGIT CODE', 'pin'); return k;
+  }
+  function readCard(v) {
+    const ct = (v.ct || '').toUpperCase(), c4 = v.c4 || '', cx = v.cx || ''; if (!ct && !c4 && !cx) return {};
+    if (!['VI', 'MC', 'AX', 'DS'].includes(ct)) return A.err('CARD IS VI, MC, AX OR DS', 'ct'); if (c4.length !== 4) return A.err('TYPE THE LAST 4 DIGITS', 'c4'); if (!/^(0[1-9]|1[0-2])\d\d$/.test(cx)) return A.err('EXPIRATION IS MMYY', 'cx'); return { ct, c4, cx };
+  }
+  // Read the top line. "was" is what the screen showed, so a typed-over rate stays and an untouched one follows the code.
+  function readTop(v, was, x) {
+    const r = R(), up = k => (v[k] || '').toUpperCase(), by = whoIs(v); if (!by) return;
+    const type = { OWNER: 'OWN', OWN: 'OWN', RCI: 'RCI', R: 'RCI', II: 'II', I: 'II', OTHER: 'OTH', OTH: 'OTH', O: 'OTH', RENT: 'RNT', RNT: 'RNT' }[up('refer')]; if (!type) return A.err('REFER IS OWNER, RCI, II, OTHER OR RENT', 'refer');
+    const arr = when(v, 'arr'); if (arr == null) return; if (arr < M.S.day && !(x && arr === x.arr)) return A.err('START DATE IS IN THE PAST', 'arr');
+    const e0 = String(was.end || ''), n0 = String(was.n || ''); let n = +v.n || 0;
+    if (v.end && v.end !== e0) { const e = when(v, 'end'); if (e == null) return; if (!v.n || v.n === n0) n = e - arr; else if (e !== arr + n) return A.err('END IS NOT ' + n + ' NIGHTS AFTER THE START', 'end'); }
+    if (!(n >= 1 && n <= 30)) return A.err('NIGHTS MUST BE 1 TO 30', 'n');
+    const code = up('code') || { OWN: 'RT', RNT: 'R1' }[type] || 'EX', k = D.CODES[code]; if (!k) return A.err(code + ' IS NOT A CODE', 'code'); if (!k.for.includes(type)) return A.err('CODE ' + code + ' DOES NOT GO WITH ' + D.REFER[type], 'code');
+    const t = utype(v, 'utype'); if (!t) return;
+    let cf = up('conf'), own = 0;
+    if (code === 'EX') { if (!/^[RIO]\d{6}$/.test(cf) || cf[0] !== type[0]) return A.err('CONFIRMATION IS ' + type[0] + ' AND 6 DIGITS', 'conf'); if (r.res.some(q => q !== x && q.conf === cf && M.live(q))) return A.err(cf + ' IS ALREADY ENTERED', 'conf'); }
+    else if (['RT', 'BT', 'RV'].includes(code)) { own = M.owner(r, cf) ? +cf : 0; if (!own) return A.err(cf ? 'ACCOUNT ' + cf + ' IS NOT ON FILE' : 'TYPE THE OWNER ACCOUNT NUMBER', 'conf'); cf = ''; } else cf = '';
+    const auto = !v.rate || (v.rate === String(was.rate || '') && (code !== was.code || t !== was.utype));
+    return { by, type, code, arr, n, utype: t, conf: cf, owner: own, rate: auto ? M.rateFor(r, code, t) : M.cents(+v.rate || 0) };
+  }
+
+  const MENU = [[1, 'Search by Reservation Number', 'FIND'], [2, 'New Reservation', 'BOOK', { type: 'RNT', pre: { refer: 'RENT', code: 'R1' } }], [3, 'Exchange Inbound Entry  (RCI / II)', 'BOOK', { type: 'EXC', pre: { code: 'EX' } }], [4, 'Room Control Chart', 'CHART'], [5, 'Availability Search', 'AVAIL'],
     [6, 'Out of Order Units', 'OOO'], [7, 'Departures and In House', 'INHOUSE'], [8, 'Search by Arrival Date', 'ARR'], [9, 'Exception Report', 'EXC'], [10, 'Rental Rates', 'RATES'], [11, 'Housekeeping', 'HK'], [12, 'Company and Improvements', 'CO'], [13, 'Owner Master Record', 'ACCT'], [14, 'Message Queue', 'MSGS'], [15, 'Night Audit  (End of Day)', 'AUDIT']];
 
   const SCR = {
@@ -99,14 +132,16 @@
       draw() {
         T.mid(2, 'Sign On', 'w'); T.put(3, 48, 'System  . . . . . :   SYS9900', 'g'); T.put(4, 48, 'Subsystem . . . . :   QINTER', 'g'); T.put(5, 48, 'Display . . . . . :   FRONTDESK', 'g');
         T.mid(8, 'S Y S T E M   9 9 0 0', 'y'); T.mid(9, 'Resort Reservations and Front Desk', 't');
-        lead(12, 18, 'User', 34); T.field('user', 12, 53, 10, A.user === 'DESK' ? '' : A.user);
+        lead(11, 18, 'Initials', 34); T.field('init', 11, 53, 3, /^[A-Z]{3}$/.test(A.user) && A.user !== 'DSK' ? A.user : ''); lead(12, 18, '3 digit code', 34); T.field('pin', 12, 53, 3, '', 'pin');
         if (A.hasSave) { lead(13, 18, '1=Continue  2=New game', 34); T.field('opt', 13, 53, 1, '1', 'num'); }
+        T.mid(15, 'New here? Make up any three digits. The code will not show as you type.', 'b'); if (T.vals().init) A.c.focus = 'pin';
         T.mid(17, 'Press Enter to open the desk.', 'w', null); T.hots.push({ r: 17, c: 26, n: 29, f: () => A.key('Enter') });
         T.mid(20, 'June 2001. You run the front desk at a small timeshare resort.', 'b'); T.mid(21, 'Dale works nights. Dale makes mistakes.', 'b');
       },
       enter(v) {
-        A.user = (v.user || 'DESK').toUpperCase(); const s = A.hasSave && v.opt !== '2' && A.saved();
-        if (s) { M.load(s); A.user = v.user ? A.user : s.user || 'DESK'; } else M.start();
+        const k = (v.init || '').toUpperCase(), s = A.hasSave && v.opt !== '2' && A.saved(), on = (s && s.staff) || {};
+        if (!/^[A-Z]{3}$/.test(k)) return A.err('TYPE YOUR 3 INITIALS', 'init'); if (!/^\d{3}$/.test(v.pin || '')) return A.err('TYPE A 3 DIGIT CODE', 'pin'); if (on[k] && on[k] !== v.pin) return A.err('THAT CODE DOES NOT GO WITH ' + k, 'pin');
+        if (s) M.load(s); else M.start(); (M.S.staff = M.S.staff || {})[k] = v.pin; A.user = k;
         if (M.pcDue()) return A.swap('MOVE');
         A.home(); A.say(s ? 'WELCOME BACK' : 'GOOD MORNING. DALE LEFT YOU A NOTE. THE PHONE IS ALREADY RINGING');
       },
@@ -151,7 +186,7 @@
         ask(4, 2, 'Last name', 16, 'q', 18, c.q || ''); T.put(4, 40, 'Part of a name is fine. Blank lists all.', 'b');
         row(6, [[2, 'Opt', 'w'], [7, c.kind === 'OWN' ? 'Acct' : 'Res #', 'w'], [14, 'Name', 'w'], [40, c.kind === 'OWN' ? 'City' : 'Arrives', 'w'], [64, c.kind === 'OWN' ? 'Balance' : 'Status', 'w']]);
         if (c.q == null) return;
-        const q = c.q, src = c.kind === 'OWN' ? R().owners : R().res, hit = src.filter(x => (x.last + ', ' + x.first).includes(q)).sort((a, b) => M.who(a).localeCompare(M.who(b)));
+        const q = c.q, src = c.kind === 'OWN' ? R().owners : [...R().res, ...R().past.map(x => M.full(R(), x))], hit = src.filter(x => (x.last + ', ' + x.first).includes(q)).sort((a, b) => M.who(a).localeCompare(M.who(b)));
         list(c, hit, 8, 12, (x, r, id) => { T.field(id, r, 3, 1); row(r, c.kind === 'OWN' ? [[7, x.id, 'y', () => A.run(() => A.go('OWNER', { id: x.id }))], [14, M.who(x)], [40, x.city.slice(0, 22)], [64, usd(x.bal), x.bal ? 'r' : 'g']] : [[7, x.id, 'y', () => A.run(() => open(x.id))], [14, M.who(x)], [40, fmt(x.arr) + '  ' + x.n + ' NTS'], [64, M.status(x)]]); }, 'NO NAMES MATCH');
         c.focus = hit.length ? 'o0' : 'q';
       },
@@ -159,21 +194,32 @@
     },
 
     RES: {
-      title: c => c.edit ? 'Change Reservation' : 'Reservation Detail',
+      title: c => ({ top: 'Change Reservation', name: 'Change Name and Address', pay: 'Payment and Confirmation', note: 'Add a Note' }[c.part] || 'Reservation'),
       draw(c) {
-        const r = R(), x = M.res(r, c.id), e = c.edit;
-        row(4, [[2, 'Res #', 't'], [8, x.id, 'y'], [16, 'Type', 't'], [21, x.type, hue[x.type]], [28, 'Status', 't'], [35, M.status(x), x.st === 'CXL' ? 'r' : 'w'], [50, 'Entered by', 't'], [61, x.by]]); flagAt(4, 69, x);
-        const fl = (rr, cc, l, w, id, len, val, kind) => e ? ask(rr, cc, l, w, id, len, val, kind) : show(rr, cc, l, w, val);
-        fl(6, 2, 'Last name', 16, 'last', 18, x.last); fl(7, 2, 'First name', 16, 'first', 14, x.first); fl(8, 2, 'Phone', 16, 'phone', 12, x.phone);
-        fl(6, 44, 'Arrival date', 18, 'arr', 8, fmt(x.arr), 'date'); fl(7, 44, 'Nights', 18, 'n', 2, x.n, 'num'); fl(8, 44, 'Unit type', 18, 'utype', 2, x.utype);
-        if (!e) T.put(6, 73, dow(x.arr), 'b'); show(9, 44, 'Departure date', 18, fmt(M.end(x)) + '  ' + dow(M.end(x)));
-        if (x.conf) show(9, 2, 'Confirmation', 16, x.type + ' ' + x.conf); else if (x.owner) show(9, 2, 'Owner account', 16, x.owner, 'y', () => A.run(() => A.go('OWNER', { id: x.owner }))); else show(9, 2, 'Rental total', 16, usd(x.rate * x.n));
-        fl(10, 2, 'Note', 16, 'note', 50, x.note || '');
-        row(12, [[2, 'Room block', 'w'], [18, 'Unit', 'w'], [26, 'Type', 'w'], [34, 'From', 'w'], [46, 'Thru', 'w'], [57, 'Nights', 'w']]);
-        M.segs(x).slice(0, 4).forEach((s, i) => { const u = s.u && M.unitOf(r, s.u); row(13 + i, [[18, s.u || 'NONE', s.u ? 'g' : 'yR'], [26, u ? u.type : ''], [34, fmt(s.from)], [46, fmt(s.from + s.n)], [60, s.n]]); });
-        if (e) return T.put(20, 2, 'Type changes, press Enter.', 'b');
-        if (!c.room) { // the small menu at the bottom
-          let cc = 2; for (const [k, t] of [['1', 'Change'], ['2', 'Check in'], ['3', 'Owner'], ['4', 'Chart'], ['7', 'Block/Unblock'], ['9', x.st === 'CXL' ? 'Reinstate' : 'Cancel res']]) { const go = () => A.run(() => resMenu(c, k)); T.put(18, cc, k, 'w', go); T.put(18, cc + 1, '=' + t, 'b', go); cc += t.length + 5; }
+        const r = R(), x = M.res(r, c.id), P = c.part;
+        row(3, [[2, 'Res #', 't'], [8, x.id, 'y'], [16, M.status(x), x.st === 'CXL' ? 'r' : 'w'], [32, D.CODES[x.code].name + (x.type === 'RNT' && x.code !== 'RV' ? ' RATE' : ''), 'g']]); flagAt(3, 60, x);
+        topPart(P === 'top' ? { ...topVals(x), init: '' } : topVals(x), P === 'top');
+        if (x.owner && P !== 'top') T.put(5, 64, x.owner, 'y', () => A.run(() => A.go('OWNER', { id: x.owner })));
+        namePart(x, P === 'name');
+        // third part: the money on the left, the room on the right
+        T.put(12, 2, 'Payment', 'w'); T.put(12, 53, 'Room block', 'w');
+        const card = x.card || {}, dep = D.RESORTS[r.code].dep ? 'FIRST NIGHT' : 'NONE HERE';
+        if (P === 'pay') {
+          cardFields({ ct: card.ct, c4: card.c4, cx: card.cx }); show(14, 2, 'Rack total', 22, usd(M.total(x)));
+          lead(15, 2, 'Deposit paid', 22); T.field('paid', 15, 25, 8, x.paid ? x.paid.toFixed(2) : '', 'amt'); T.put(15, 35, 'DUE ' + usd(M.depositDue(r, x)), 'b'); show(16, 2, 'Balance at check-in', 22, usd(M.owed(x)));
+          show(17, 2, 'Cancel by', 22, fmt(M.lastCancel(r, x)) + '  ' + D.RESORTS[r.code].hours + ' HOURS, OR LOSE THE DEPOSIT'); ask(18, 2, 'Confirmation', 22, 'cfm', 1, x.confirm, 'num'); T.put(18, 28, '0=None  1=Mail  2=Email', 'b'); T.put(20, 2, 'Type changes, press Enter.', 'b');
+        } else {
+          show(13, 2, 'Card', 22, card.c4 ? `${card.ct} ENDING ${card.c4}  EXP ${card.cx.slice(0, 2)}/${card.cx.slice(2)}` : 'NONE'); show(14, 2, 'Rack total', 22, usd(M.total(x)));
+          show(15, 2, 'Deposit paid', 22, usd(x.st === 'OUT' || x.st === 'INH' ? x.paid : Math.min(x.paid, M.total(x))) + (x.rate ? '  ' + dep : '')); show(16, 2, 'Confirmation', 22, ['NOT SENT', 'MAILED', 'EMAILED'][+x.confirm]);
+          show(17, 2, 'Note', 22, cut(x.note || '', 54), 'p');
+        }
+        M.segs(x).slice(0, 4).forEach((g, i) => { const u = g.u && M.unitOf(r, g.u); row(13 + i, [[53, g.u || 'NONE', g.u ? 'g' : 'yR'], [58, u ? u.type : ''], [62, fmt(g.from).slice(0, 5) + '-' + fmt(g.from + g.n).slice(0, 5)], [75, g.n + 'N']]); });
+        if (P === 'top') return codeHelp();
+        if (P === 'name') return T.put(20, 2, 'Type changes, press Enter.', 'b');
+        if (P === 'pay') return;
+        if (P === 'note') { T.put(19, 2, 'One line, then Enter.', 'b'); T.put(20, 2, 'Note ===>', 't'); T.field('note', 20, 12, 60, x.note || ''); return; }
+        if (!c.room) { // the number menu covers the rest of the third part
+          [[['1', 'Change'], ['2', 'Name/Address'], ['3', 'Payment'], ['4', 'Add note'], ['7', 'Room block']], [['8', 'Check in'], ['9', 'Check out'], ['10', x.st === 'CXL' ? 'Reinstate' : 'Cancel res']]].forEach((l, i) => { let cc = 2; for (const [k, t] of l) { const go = () => A.run(() => resMenu(c, k)); T.put(18 + i, cc, k, 'w', go); T.put(18 + i, cc + k.length, '=' + t, 'b', go); cc += t.length + k.length + 4; } });
           T.put(20, 2, 'Selection', 't'); T.put(20, 15, '===>', 'w'); T.field('sel', 20, 20, 7); return;
         }
         T.put(18, 2, 'BLOCK / UNBLOCK', 'y');
@@ -182,23 +228,34 @@
         T.put(20, 2, 'Room number', 't'); T.put(20, 15, '===>', 'w'); T.field('unit', 20, 20, 3, c.fill || '', 'num');
       },
       enter(v, c) {
-        const r = R(), x = M.res(r, c.id);
+        const r = R(), x = M.res(r, c.id), up = k => (v[k] || '').toUpperCase().replace(/\s+/g, ' ');
         if (c.room) return roomIt(c, +v.unit || 0);
-        if (!c.edit) return v.sel ? resMenu(c, v.sel) : A.back();
-        if (!v.last) return A.err('LAST NAME IS REQUIRED', 'last');
-        const arr = when(v, 'arr'); if (arr == null) return; const n = nights(v, 'n'); if (!n) return; const t = utype(v, 'utype'); if (!t) return;
-        const e = M.change(r, x, { last: v.last, first: v.first, phone: v.phone, note: v.note, arr, n, utype: t }); if (e) return A.err(e, 'arr');
-        c.edit = false; A.say(x.id + ' CHANGED. ' + (M.noRoom(x) ? 'ITS ROOM IS TAKEN THOSE NIGHTS. 7 TO BLOCK ANOTHER' : 'ROOM ' + x.rooms[0] + ' IS BLOCKED'));
+        if (c.part === 'top') {
+          const t = readTop(v, topVals(x), x); if (!t) return; const e = M.change(r, x, t); if (e) return A.err(e, 'arr');
+          x.by = t.by; c.part = ''; return A.say(x.id + ' CHANGED. ' + (M.noRoom(x) ? 'ITS ROOM IS TAKEN THOSE NIGHTS. 7 TO BLOCK ANOTHER' : 'ROOM ' + x.rooms[0] + ' IS BLOCKED'));
+        }
+        if (c.part === 'name') { if (!v.last) return A.err('LAST NAME IS REQUIRED', 'last'); for (const k of ['last', 'first', 'addr', 'city', 'phone', 'email']) x[k] = up(k); c.part = ''; return A.say('NAME AND ADDRESS UPDATED'); }
+        if (c.part === 'note') { x.note = v.note.toUpperCase(); c.part = ''; return A.say(v.note ? 'NOTE ADDED' : 'NOTE CLEARED'); }
+        if (c.part === 'pay') {
+          const card = readCard(v); if (!card) return; const paid = M.cents(+v.paid || 0), was = x.paid;
+          if (paid > M.total(x)) return A.err('THAT IS MORE THAN THE RACK TOTAL OF ' + usd(M.total(x)), 'paid'); if (paid > was && !card.c4) return A.err('NO CARD ON FILE TO CHARGE', 'ct');
+          if (!'012'.includes(v.cfm || '0')) return A.err('CONFIRMATION IS 0, 1 OR 2', 'cfm'); if (v.cfm === '2' && !x.email) return A.err('NO EMAIL ON FILE. F4, THEN 2 TO ADD ONE', 'cfm');
+          x.card = card; x.paid = paid; if (paid !== was) M.earn('rent', M.cents(paid - was)); x.confirm = v.cfm || '0'; c.part = '';
+          return A.say((paid > was ? usd(paid - was) + ' CHARGED. ' : paid < was ? usd(was - paid) + ' REFUNDED. ' : '') + ['NO CONFIRMATION SENT', 'CONFIRMATION MAILED', 'CONFIRMATION EMAILED TO ' + x.email][+x.confirm]);
+        }
+        return v.sel ? resMenu(c, v.sel) : A.back();
       },
-      keys: c => c.edit ? { F4: ['Back', () => { c.edit = false; }] } : c.room ? {
+      keys: c => c.part ? { F4: ['Back', () => { c.part = ''; }] } : c.room ? {
         F4: ['Back', () => { if (c.quick) return A.back(); c.room = false; }],
         F7: ['Search', v => closest(c, +v.unit || 0)],
         F8: ['All rooms', () => { c.room = false; A.go('BLOCK', { id: c.id }); }],
       } : {
-        F2: ['Change', () => { const x = M.res(R(), c.id); if (x.st !== 'RES') return A.err('RESERVATION IS ' + M.status(x)); c.edit = true; }],
-        F7: ['Block/Unblock', () => resMenu(c, '7')],
+        F2: ['Change', () => resMenu(c, '1')], F6: ['Chart', () => A.go('CHART', { from: Math.max(M.S.day, M.res(R(), c.id).arr - 2) })], F7: ['Room block', () => resMenu(c, '7')],
         F8: ['Check in', () => doCheckIn(c, c.id, c.sure === 'F8')],
-        F10: M.res(R(), c.id).st === 'CXL' ? ['Reinstate', () => { const x = M.res(R(), c.id); x.st = 'RES'; x.rooms.fill(0); A.say(x.id + ' IS ACTIVE AGAIN. 7 TO BLOCK A ROOM'); }] : ['Cancel res', () => { const x = M.res(R(), c.id); if (x.st !== 'RES') return A.err('RESERVATION IS ' + M.status(x)); if (sure(c, 'F10', 'CANCEL ' + x.id + ' ' + x.last + '? PRESS F10 AGAIN TO CONFIRM')) { M.cancel(R(), x); A.say(x.id + ' IS CANCELLED'); } }],
+        F10: M.res(R(), c.id).st === 'CXL' ? ['Reinstate', () => { const x = M.res(R(), c.id); if (x.arr < M.S.day) return A.err('THAT STAY IS IN THE PAST'); x.st = 'RES'; x.rooms.fill(0); A.say(x.id + ' IS ACTIVE AGAIN. 7 TO BLOCK A ROOM'); }] : ['Cancel res', () => {
+          const x = M.res(R(), c.id); if (x.st !== 'RES') return A.err('RESERVATION IS ' + M.status(x)); if (!sure(c, 'F10', 'CANCEL ' + x.id + ' ' + x.last + '? PRESS F10 AGAIN TO CONFIRM')) return;
+          const dep = x.paid; M.cancel(R(), x); A.say(x.id + ' IS CANCELLED' + (dep ? x.late ? '. TOO LATE FOR A REFUND, ' + usd(dep) + ' KEPT' : '. ' + usd(dep) + ' DEPOSIT REFUNDED' : ''));
+        }],
       },
     },
 
@@ -222,32 +279,36 @@
     },
 
     BOOK: {
-      title: c => c.type === 'RNT' ? 'New Rental Reservation' : c.type === 'OWN' ? 'Book Owner Week' : 'Exchange Inbound Entry',
+      title: c => c.type === 'RNT' ? 'New Reservation' : c.type === 'OWN' ? 'New Owner Reservation' : 'Exchange Inbound Entry',
       draw(c) {
-        const p = c.pre || {}; let r = 5; const f = (l, id, len, kind) => ask(r++, 2, l, 22, id, len, p[id] == null ? '' : p[id], kind);
-        if (c.type === 'EXC') { f('Company  RCI or II', 'co', 3); f('Confirmation #', 'conf', 8); }
-        f('Last name', 'last', 18); f('First name', 'first', 14); f('Arrival date', 'arr', 8, 'date'); f('Nights', 'n', 2, 'num'); f('Unit type  ST 1B 2B', 'utype', 2); f('Unit to block', 'unit', 3, 'num');
-        T.put(20, 2, c.ask ? 'Type a unit from the list, or press Enter again to save with no room.' : 'Fill in the reservation, press Enter.', 'b');
-        if (c.ask) {
-          const { arr, n, t } = c.ask, us = M.freeUnits(R(), t, arr, n, null, true).sort((a, b) => M.rank(a.type) - M.rank(b.type));
-          T.put(4, 50, 'OPEN ' + fmt(arr) + ' FOR ' + n + ' NTS', 'y');
-          us.slice(0, 13).forEach((u, i) => row(6 + i, [[50, u.u, 'w', () => { T.set('unit', u.u); A.key('Enter'); }], [56, u.type], [61, u.view], [73, c.type === 'RNT' ? '$' + R().rates[t] : '']]));
-          if (!us.length) { T.put(6, 50, 'NO UNIT IS OPEN FOR THE', 'w'); T.put(7, 50, 'WHOLE STAY. SEE MENU 4', 'w'); }
-        }
-        if (c.last) { T.put(15, 2, 'LAST ENTRY', 't'); T.put(16, 2, c.last, 'g'); }
+        const p = c.pre = c.pre || {}, r = R(), pol = D.RESORTS[r.code].dep;
+        T.put(3, 2, 'NEW', 'yR'); T.put(3, 6, 'Enter your initials and code to start it. The number comes at the end.', 'b');
+        topPart(p, true); namePart(p, true); T.put(12, 2, 'Payment', 'w'); cardFields(p);
+        const q = c.ask; show(14, 2, 'Rack total', 22, q ? usd(M.cents(q.rate * q.n)) : ''); show(15, 2, 'Deposit', 22, !pol ? 'NONE AT THIS RESORT' : q ? usd(q.rate) + '  FIRST NIGHT' : 'FIRST NIGHT');
+        ask(16, 2, 'Room number', 22, 'unit', 3, p.unit, 'num'); ask(17, 2, 'Confirmation', 22, 'cfm', 1, p.cfm == null ? '0' : p.cfm, 'num'); T.put(17, 28, '0=None 1=Mail 2=Email', 'b');
+        if (q) { T.put(12, 53, 'Open all ' + q.n + ' nights', 'w'); (c.near || []).slice(0, 10).forEach((u, i) => T.put(13 + i % 5, i < 5 ? 53 : 66, u.u + ' ' + u.type, u.u === +p.unit ? 'w' : 'g', () => { T.set('unit', u.u); A.key('Enter'); })); if (!c.near.length) T.put(13, 53, 'NOTHING. SEE MENU 4', 'y'); }
+        codeHelp(); T.put(21, 2, c.last || '', 'g');
       },
       enter(v, c) {
-        const r = R(), up = s => (v[s] || '').toUpperCase(); let type = c.type;
-        if (type === 'EXC') { type = up('co'); if (type === 'I') type = 'II'; if (type === 'R') type = 'RCI'; if (!['RCI', 'II'].includes(type)) return A.err('COMPANY IS RCI OR II', 'co'); if (!/^[RI]\d{6}$/.test(up('conf'))) return A.err('CONFIRMATION IS A LETTER AND 6 DIGITS', 'conf'); if (r.res.some(x => x.conf === up('conf') && M.live(x))) return A.err(up('conf') + ' IS ALREADY ENTERED', 'conf'); }
-        if (!v.last) return A.err('LAST NAME IS REQUIRED', 'last');
-        const arr = when(v, 'arr'); if (arr == null) return; if (arr < M.S.day) return A.err('ARRIVAL DATE IS IN THE PAST', 'arr');
-        const n = nights(v, 'n'); if (!n) return; const t = utype(v, 'utype'); if (!t) return;
-        const key = [arr, n, t].join();
-        if (!v.unit && c.seen !== key) { c.seen = key; c.ask = { arr, n, t }; c.pre = v; c.focus = 'unit'; return A.say(M.freeUnits(r, t, arr, n, null, true).length ? 'PICK A UNIT' : 'NOTHING IS OPEN FOR ALL ' + n + ' NIGHTS'); }
-        const b = M.book(r, { type, last: up('last'), first: up('first'), conf: type === 'RNT' ? '' : up('conf'), arr, n, utype: t, unit: +v.unit || 0, by: 'DESK' });
-        if (b.err) { c.ask = { arr, n, t }; return A.err(b.err, 'unit'); }
-        const x = b.x; A.say(x.id + ' SAVED. ' + (x.rooms[0] ? 'UNIT ' + x.rooms[0] + ' BLOCKED' : 'NO ROOM BLOCKED YET'));
-        A.c = { type: c.type, last: `${x.id}  ${M.who(x)}  ${fmt(arr)}  ${n} NTS  ${x.rooms[0] || 'NO ROOM'}`, pre: c.type === 'EXC' ? { co: type } : {}, focus: c.type === 'EXC' ? 'conf' : '' };
+        const r = R(), up = k => (v[k] || '').toUpperCase().replace(/\s+/g, ' '), t = readTop(v, c.shown || c.pre, null); if (!t) return;
+        const p = { ...v, init: t.by, refer: D.REFER[t.type], code: t.code, rate: t.rate ? t.rate.toFixed(2) : '', arr: fmt(t.arr), n: t.n, end: fmt(t.arr + t.n), utype: t.utype, conf: t.owner || t.conf };
+        const o = t.owner && M.owner(r, t.owner); if (o && t.code !== 'RV' && !v.last) for (const k of ['last', 'first', 'addr', 'city', 'phone', 'email']) p[k] = o[k];
+        if (!p.last) return A.err('LAST NAME IS REQUIRED', 'last');
+        const card = readCard(v); if (!card) return; if (!'012'.includes(v.cfm || '0')) return A.err('CONFIRMATION IS 0, 1 OR 2', 'cfm'); if (v.cfm === '2' && !p.email) return A.err('TYPE AN EMAIL ADDRESS TO SEND IT TO', 'email');
+        let wk = null; if (o && (t.code === 'RT' || t.code === 'RV')) { const ok = w => w && w.st === 'OPEN' && !w.agree && w.type === t.utype; wk = ok(o.weeks[c.wk]) ? o.weeks[c.wk] : o.weeks.find(ok); if (!wk) return A.err('ACCT ' + o.id + ' HAS NO OPEN ' + t.utype + ' WEEK. BT IS BONUS TIME', 'code'); if (t.n !== 7) return A.err('AN OWNER WEEK IS 7 NIGHTS', 'n'); }
+        const key = [t.arr, t.n, t.utype].join();
+        if (c.seen !== key && !(v.unit && !c.seen)) {
+          c.seen = key; c.ask = t; c.near = M.freeUnits(r, t.utype, t.arr, t.n, null, true).sort((a, b) => M.rank(a.type) - M.rank(b.type) || a.u - b.u);
+          p.unit = c.near.some(u => u.u === +v.unit) ? v.unit : c.near.length ? c.near[0].u : ''; c.pre = c.shown = p; c.focus = 'unit';
+          return A.say(c.near.length ? 'ROOM ' + p.unit + ' IS OPEN. ENTER SAVES IT, OR TYPE ANOTHER ROOM' : 'NOTHING IS OPEN ALL ' + t.n + ' NIGHTS. ENTER SAVES IT WITH NO ROOM');
+        }
+        const b = M.book(r, { type: t.type, code: t.code, rate: t.rate, conf: t.conf, owner: t.owner, by: t.by, arr: t.arr, n: t.n, utype: t.utype, last: p.last.toUpperCase(), first: (p.first || '').toUpperCase(), addr: (p.addr || '').toUpperCase(), city: (p.city || '').toUpperCase(), phone: p.phone || '', email: (p.email || '').toUpperCase(), card, confirm: v.cfm || '0', unit: +v.unit || 0 });
+        if (b.err) { c.ask = t; return A.err(b.err, 'unit'); }
+        const x = b.x; if (wk) { wk.st = 'BOOKED'; wk.res = x.id; }
+        const msg = 'RESERVATION ' + x.id + ' ASSIGNED. ' + (x.rooms[0] ? 'ROOM ' + x.rooms[0] : 'NO ROOM BLOCKED YET') + (x.paid ? '. ' + usd(x.paid) + ' DEPOSIT CHARGED' : '');
+        if (c.owner) { while (A.st.length && A.scr !== 'OWNER') A.back(); return A.say(msg); }
+        A.say(msg); const ex = t.code === 'EX';
+        A.c = { type: c.type, last: `LAST ONE  ${x.id}  ${M.who(x)}  ${fmt(t.arr)}  ${t.n} NTS  ${x.rooms[0] || 'NO ROOM'}`, pre: ex ? { init: t.by, pin: v.pin, refer: D.REFER[t.type], code: 'EX' } : { refer: 'RENT', code: 'R1' }, focus: ex ? 'arr' : 'init' };
       },
       keys: () => ({ F5: ['Availability', v => { const d = parse(v.arr || ''); A.go('AVAIL', { from: d == null ? M.S.day + 1 : d, n: +v.n || 7 }); }] }),
     },
@@ -281,7 +342,7 @@
         let cc = 12; T.put(20, 2, 'No room:', 't'); if (!none.length) T.put(20, cc, 'ALL BLOCKED', 'b');
         for (const x of none) { const t = `${x.id} ${cut(x.last, 8)} ${x.utype} ${fmt(x.arr).slice(0, 5)} ${x.n}N`; if (cc + t.length > 79) { T.put(20, cc, '+', 'w'); break; } T.put(20, cc, t, x.id === c.hold ? 'wR' : 'y', () => { c.hold = x.id; c.stay = false; A.msg = null; A.draw(); }); cc += t.length + 2; }
         T.put(21, 2, 'Command ===>', 't'); T.field('cmd', 21, 15, 24); T.put(21, 41, 'U res   B res unit   or a date MMDDYY', 'b');
-        if (R0 < 19) { T.put(19, 2, 'Owner', 'g'); T.put(19, 9, 'RCI', 'y'); T.put(19, 14, 'II', 'p'); T.put(19, 18, 'Rental', 't'); T.put(19, 26, 'SPLIT', 'gR'); T.put(19, 33, 'SOLD TWICE', 'rR'); T.put(19, 45, 'HELD', 'wR'); }
+        if (R0 < 19) { T.put(19, 2, 'Owner', 'g'); T.put(19, 9, 'RCI', 'y'); T.put(19, 14, 'II', 'p'); T.put(19, 18, 'Rental', 't'); T.put(19, 26, 'Other', 'b'); T.put(19, 33, 'SPLIT', 'gR'); T.put(19, 40, 'SOLD TWICE', 'rR'); T.put(19, 52, 'HELD', 'wR'); }
         if (c.hold && !A.msg) { const h = M.res(r, c.hold); if (h) A.msg = [`HOLDING ${h.id} ${h.last}  ${h.utype}  ${fmt(h.arr)}  ${h.n} NIGHTS. TYPE B AND A UNIT`, 'w']; }
       },
       page(c, d) { c.from += d * 7; c.stay = true; },
@@ -307,15 +368,15 @@
     },
 
     AVAIL: {
-      title: c => c.owner ? 'Owner Week Availability' : 'Availability Search',
+      title: c => c.owner ? 'Owner Availability' : 'Availability Search',
       draw(c) {
         const r = R(); if (c.from == null) c.from = M.S.day + 1; c.n2 = c.n2 || c.n || 7; const o = c.owner && M.owner(r, c.owner);
         ask(4, 2, 'Arrival date', 16, 'from', 8, fmt(c.from), 'date'); ask(4, 32, 'Nights', 10, 'n', 2, c.n2, 'num'); if (o) T.put(4, 50, 'ACCT ' + o.id + ' ' + cut(M.who(o), 18), 'y'); else ask(4, 50, 'Type', 8, 'type', 2, c.type || '');
         for (let i = 0; i < 14; i++) T.put(6, 10 + i * 5, dow(c.from + i).slice(0, 2) + fmt(c.from + i).slice(3, 5), i < c.n2 ? 'w' : 'b');
         const ts = D.TYPES.filter(t => c.type ? t === c.type : 1); ts.forEach((t, k) => { T.put(7 + k, 2, t + ' open', 't'); for (let i = 0; i < 14; i++) { const n = r.units.filter(u => u.type === t && M.nightOpen(r, u.u, c.from + i)).length; T.put(7 + k, 12 + i * 5, n, n ? 'g' : 'r'); } });
-        row(11, [[2, 'Opt', 'w'], [7, 'Unit', 'w'], [13, 'Type', 'w'], [19, 'View', 'w'], [32, 'Rate', 'w'], [40, 'Open from', 'w'], [52, 'Open until', 'w']]); T.put(11, 66, o ? '1=Book week' : '1=Rent 3=Inbnd', 'b');
+        row(11, [[2, 'Opt', 'w'], [7, 'Unit', 'w'], [13, 'Type', 'w'], [19, 'View', 'w'], [32, 'Rate', 'w'], [40, 'Open from', 'w'], [52, 'Open until', 'w']]); T.put(11, 63, o ? (c.own ? '1=Week  2=Bonus' : '2=Bonus time') : '1=Rent 3=Inbnd', 'b');
         const us = r.units.filter(u => (!c.type || u.type === c.type) && M.isFree(r, u.u, c.from, c.n2));
-        list(c, us, 12, 8, (u, rr, id) => { let a = c.from, z = c.from + c.n2; while (a > M.S.day && M.nightOpen(r, u.u, a - 1)) a--; while (z < c.from + 45 && M.nightOpen(r, u.u, z)) z++; T.field(id, rr, 3, 1); row(rr, [[7, u.u, 'w', () => A.run(() => pickAvail(c, u, '1'))], [13, u.type], [19, u.view], [32, '$' + r.rates[u.type]], [40, fmt(a)], [52, fmt(z)]]); if (z - a === c.n2) T.put(rr, 64, 'EXACT FIT', 'y'); }, 'NO SINGLE UNIT IS OPEN FOR ALL ' + c.n2 + ' NIGHTS');
+        list(c, us, 12, 8, (u, rr, id) => { let a = c.from, z = c.from + c.n2; while (a > M.S.day && M.nightOpen(r, u.u, a - 1)) a--; while (z < c.from + 45 && M.nightOpen(r, u.u, z)) z++; T.field(id, rr, 3, 1); row(rr, [[7, u.u, 'w', () => A.run(() => pickAvail(c, u, c.owner && !(c.own && c.n2 === 7) ? '2' : '1'))], [13, u.type], [19, u.view], [32, '$' + r.rates[u.type]], [40, fmt(a)], [52, fmt(z)]]); if (z - a === c.n2) T.put(rr, 64, 'EXACT FIT', 'y'); }, 'NO SINGLE UNIT IS OPEN FOR ALL ' + c.n2 + ' NIGHTS');
       },
       enter(v, c) {
         const d = when(v, 'from'); if (d == null) return; const n = nights(v, 'n'); if (!n) return; const t = c.owner ? c.type : (v.type || '').toUpperCase(); if (t && !D.TYPES.includes(t)) return A.err('UNIT TYPE IS ST, 1B OR 2B', 'type');
@@ -347,7 +408,7 @@
         if (c.day == null) c.day = M.S.day; ask(3, 2, 'Arrival date', 16, 'day', 8, fmt(c.day), 'date'); T.put(3, 29, dow(c.day), 'b');
         codes(4, 'C=Check in|2=Change|5=Display|B=Block room|U=Unblock');
         row(7, [[2, 'Opt', 'w'], [7, 'Res #', 'w'], [14, 'Unit', 'w'], [20, 'Guest', 'w'], [44, 'Type', 'w'], [50, 'Nts', 'w'], [55, 'Status', 'w'], [67, 'Problem', 'w']]);
-        const l = R().res.filter(x => x.arr === c.day && x.st !== 'CXL').sort((a, b) => (b.here ? 1 : 0) - (a.here ? 1 : 0) || a.id - b.id);
+        const l = [...R().res, ...R().past.filter(x => x.arr === c.day).map(x => M.full(R(), x))].filter(x => x.arr === c.day && x.st !== 'CXL').sort((a, b) => (b.here ? 1 : 0) - (a.here ? 1 : 0) || a.id - b.id);
         list(c, l, 8, 13, resRow, 'NO ARRIVALS ON THIS DATE'); if (l.length) c.focus = 'o0';
       },
       enter(v, c) { const d = when(v, 'day'); if (d == null) return; if (d !== c.day) { c.day = d; c.top = 0; return; } resOpts(v, c); },
@@ -384,7 +445,7 @@
         const r = R(); row(5, [[4, 'Unit type', 'w'], [22, 'Nightly rate', 'w'], [40, 'Renters expect', 'w'], [60, 'Units', 'w']]);
         D.TYPES.forEach((t, i) => { const n = r.units.filter(u => u.type === t).length; if (!n) return; T.put(7 + i * 2, 4, { ST: 'ST  STUDIO', '1B': '1B  1-BEDROOM', '2B': '2B  2-BEDROOM' }[t], 'g'); T.put(7 + i * 2, 22, '$', 't'); T.field('r' + t, 7 + i * 2, 24, 3, r.rates[t], 'num'); T.put(7 + i * 2, 42, 'ABOUT $' + M.worth(t), 't'); T.put(7 + i * 2, 61, n); });
         const d = M.demand(r); T.put(14, 4, 'Rental calls', 't'); T.put(14, 22, d > 1.4 ? 'RINGING OFF THE HOOK' : d > .85 ? 'STEADY' : d > .5 ? 'SLOW' : 'VERY SLOW', d > .85 ? 'g' : 'y');
-        T.put(16, 4, 'Charge more and fewer people call. A better rating and a better property', 'b'); T.put(17, 4, 'raise what renters expect to pay. New rates apply to new bookings.', 'b');
+        T.put(16, 4, 'Charge more and fewer people call. A better rating and property raise what', 'b'); T.put(17, 4, 'renters expect to pay. These are the R1 rates. The other codes work from them:', 'b'); T.put(19, 4, 'R2 AAA 90%   R3 Weekly 85%   R4 Corporate 80%   R5 Last minute 70%', 'g'); T.put(20, 4, 'BT Bonus time 50%   VT Vacation time 70%   RT, RV and EX no charge', 'g');
       },
       enter(v) { const r = R(); for (const t of D.TYPES) if (v['r' + t] != null) { const n = +v['r' + t]; if (n < 20) return A.err('RATE IS TOO LOW', 'r' + t); r.rates[t] = n; } A.say('RATES SAVED FOR ' + r.code); },
     },
@@ -422,8 +483,8 @@
       draw(c) {
         const o = M.owner(R(), c.id), e = c.edit, fl = (r, l, id, len) => e ? ask(r, 2, l, 20, id, len, o[id]) : show(r, 2, l, 20, o[id]);
         show(4, 2, 'Account number', 20, o.id, 'y'); fl(5, 'Last name', 'last', 18); fl(6, 'First name', 'first', 14); fl(7, 'Street address', 'addr', 30); fl(8, 'City, state, ZIP', 'city', 26); fl(9, 'Phone', 'phone', 12);
-        show(10, 2, 'Maintenance fee', 20, usd(o.bal), o.bal ? 'w' : 'g'); T.put(10, 36, o.bal ? 'DELINQUENT' : 'CURRENT', o.bal ? 'rR' : 'g');
-        T.put(4, 56, 'Notes on file', 't'); T.put(4, 71, o.notes.length, 'w'); o.notes.slice(-4).forEach((n, i) => T.put(5 + i, 56, cut(n, 24), 'p'));
+        show(4, 30, 'Owner since', 15, o.since || 2000); show(10, 2, 'Maintenance fee', 20, usd(o.bal), o.bal ? 'w' : 'g'); T.put(10, 36, o.bal ? 'DELINQUENT' : 'CURRENT', o.bal ? 'rR' : 'g');
+        T.put(4, 56, 'Notes on file', 't'); T.put(4, 71, o.notes.length, 'w'); o.notes.filter(n => !n.includes(' SYS ')).slice(-4).forEach((n, i) => T.put(5 + i, 56, cut(n.slice(9), 24), 'p'));
         if (e) { T.put(20, 2, 'Type changes, press Enter.', 'b'); return; }
         T.put(12, 2, 'N', 'w'); row(12, [[3, '=Notes', 'b'], [12, 'O', 'w'], [13, '=History', 'b'], [24, 'A', 'w'], [25, '=Availability', 'b'], [41, 'P', 'w'], [42, '=Payment', 'b'], [53, 'B', 'w'], [54, '=Bank', 'b'], [62, 'R', 'w'], [63, '=Rental agrmt', 'b']]);
         row(13, [[2, 'Opt', 'w'], [7, 'Interval', 'w'], [18, 'Kind', 'w'], [26, 'Type', 'w'], [33, 'This year', 'w'], [60, 'Rental agreement', 'w']]);
@@ -434,7 +495,7 @@
         if (c.edit) { if (!v.last) return A.err('LAST NAME IS REQUIRED', 'last'); for (const k of ['last', 'first', 'addr', 'city', 'phone']) o[k] = v[k].toUpperCase().replace(/\s+/g, ' '); c.edit = false; return A.say('OWNER RECORD UPDATED'); }
         const q = opts(v, c)[0]; if (!q) return A.back(); const [k, w, f] = q, i = o.weeks.indexOf(w), can = () => w.st === 'OPEN' ? (w.agree ? A.err('THAT WEEK IS IN THE RENTAL PROGRAM', f) : true) : A.err('THAT WEEK IS ALREADY ' + w.st, f);
         if (k === 'N') A.go('NOTES', { id: o.id }); else if (k === 'O') A.go('HIST', { id: o.id }); else if (k === 'P') o.bal ? A.go('PAY', { id: o.id }) : A.err('NOTHING IS OWED ON THIS ACCOUNT', f);
-        else if (k === 'A') { if (w.st !== 'OPEN' || w.agree) return can(); A.go('AVAIL', { owner: o.id, wk: i, type: w.type, n: 7 }); }
+        else if (k === 'A') { const own = w.st === 'OPEN' && !w.agree; A.go('AVAIL', { owner: o.id, wk: i, type: w.type, n: own ? 7 : 2, own }); }
         else if (k === 'B') { if (w.st !== 'OPEN' || w.agree) return can(); A.go('BANK', { id: o.id, wk: i }); } else if (k === 'R') { if (w.st !== 'OPEN') return can(); A.go('AGREE', { id: o.id, wk: i }); }
         else A.err('USE N, O, A, P, B OR R', f);
       },
@@ -442,10 +503,23 @@
     },
     NOTES: {
       title: 'Owner Notes',
-      draw(c) { const o = ownerLine(c); T.put(6, 2, 'Add a note, press Enter.', 'b'); T.field('note', 7, 2, 70); list(c, o.notes.slice().reverse(), 10, 10, (n, r) => T.put(r, 4, cut(n, 74), 'p'), 'NO NOTES YET'); },
-      enter(v, c) { if (!v.note) return A.back(); M.owner(R(), c.id).notes.push(fmt(M.S.day).slice(0, 5) + ' ' + v.note); A.say('NOTE ADDED'); },
+      draw(c) {
+        const o = ownerLine(c); row(5, [[2, 'Date', 'w'], [11, 'By', 'w'], [15, 'Where', 'w']]); list(c, o.notes.slice().reverse(), 6, 12, (n, r) => { T.put(r, 2, cut(n, 78), n.includes(' SYS ') ? 'b' : 'g'); const m = n.match(/RES (\d+)$/); if (m) T.put(r, 2 + m.index + 4, m[1], 'y', () => A.run(() => { const x = getRes(m[1]); if (x) open(x.id); })); }, 'NO NOTES YET. F1 ADDS ONE');
+        if (c.add) { T.put(19, 2, 'Initials', 't'); T.field('init', 20, 2, 3); T.field('pin', 20, 6, 3, '', 'pin'); T.put(19, 12, 'Note', 't'); T.field('note', 20, 12, 60); } else T.put(20, 2, 'F1 adds a note.', 'b');
+      },
+      enter(v, c) { if (!c.add) return A.back(); const by = whoIs(v); if (!by) return; if (!v.note) return A.err('TYPE THE NOTE', 'note'); c.add = false; c.top = 0; M.ownerNote(M.owner(R(), c.id), v.note, by, R().code); A.say('NOTE ADDED'); },
+      keys: c => ({ F1: ['Add note', () => { c.add = true; }], ...(c.add ? { F4: ['Back', () => { c.add = false; }] } : {}) }),
     },
-    HIST: { title: 'Owner History', draw(c) { const o = ownerLine(c); list(c, o.hist.slice().reverse(), 7, 13, (n, r) => T.put(r, 4, n)); }, enter() { A.back(); } },
+    HIST: {
+      title: 'Owner Booking History',
+      draw(c) {
+        ownerLine(c); const r = R(), l = M.bookings(r, c.id).sort((a, b) => b.arr - a.arr);
+        row(6, [[2, 'Opt', 'w'], [7, 'Res #', 'w'], [14, 'Start', 'w'], [24, 'Nts', 'w'], [29, 'End', 'w'], [39, 'Unit', 'w'], [45, 'Type', 'w'], [51, 'Code', 'w'], [57, 'Status', 'w'], [70, 'By', 'w']]);
+        list(c, l, 7, 11, (x, rr, id) => { T.field(id, rr, 3, 1); row(rr, [[7, x.id, 'y', () => A.run(() => open(x.id))], [14, fmt(x.arr)], [25, x.n], [29, fmt(M.end(x))], [39, x.rooms[0] || '-', 'w'], [45, x.utype], [51, x.code, 'w'], [57, M.status(x), x.st === 'CXL' ? 'r' : x.st === 'OUT' ? 'b' : 'w'], [70, x.by]]); }, 'NO RESERVATIONS ON THIS ACCOUNT');
+        T.put(20, 2, 'Reservation number', 't'); T.put(20, 22, '===>', 'w'); T.field('id', 20, 27, 5, '', 'num'); T.put(20, 34, 'or 5 beside one', 'b'); if (!A.keep) c.focus = 'id';
+      },
+      enter(v, c) { if (v.id) { const x = getRes(v.id, 'id'); if (x) open(x.id); return; } const q = opts(v, c)[0]; q ? open(q[1].id) : A.back(); },
+    },
     PAY: {
       title: 'Post a Payment',
       draw(c) { const o = ownerLine(c); show(7, 4, 'Maintenance fee due', 28, usd(o.bal), 'w'); ask(9, 4, 'Amount', 28, 'amt', 8, '', 'amt'); ask(10, 4, 'Paid by  CK VI MC CA', 28, 'how', 2, 'VI'); },
@@ -454,19 +528,19 @@
     BANK: {
       title: 'Bank a Week',
       draw(c) { const o = ownerLine(c), w = o.weeks[c.wk]; show(7, 4, 'Interval', 28, w.no + '  ' + w.type, 'y'); ask(9, 4, 'Deposit with  RCI or II', 28, 'co', 3); T.put(12, 4, 'The exchange company gets the week and sends you an inbound guest.', 'b'); },
-      enter(v, c) { let k = v.co.toUpperCase(); if (k === 'R') k = 'RCI'; if (k === 'I') k = 'II'; if (!['RCI', 'II'].includes(k)) return A.err('COMPANY IS RCI OR II', 'co'); const o = M.owner(R(), c.id), w = o.weeks[c.wk]; w.st = 'BANKED'; w.co = k; o.hist.push(fmt(M.S.day) + ' BANKED ' + w.no + ' WITH ' + k); A.back(); A.say(w.no + ' BANKED WITH ' + k); },
+      enter(v, c) { let k = v.co.toUpperCase(); if (k === 'R') k = 'RCI'; if (k === 'I') k = 'II'; if (!['RCI', 'II'].includes(k)) return A.err('COMPANY IS RCI OR II', 'co'); const o = M.owner(R(), c.id), w = o.weeks[c.wk]; w.st = 'BANKED'; w.co = k; M.ownerNote(o, 'BANKED ' + w.no + ' WITH ' + k); A.back(); A.say(w.no + ' BANKED WITH ' + k); },
     },
     AGREE: {
       title: 'Rental Agreement',
       draw(c) { const o = ownerLine(c), w = o.weeks[c.wk]; show(7, 4, 'Interval', 28, w.no + '  ' + w.type, 'y'); ask(9, 4, 'Rental program  Y or N', 28, 'yn', 1, w.agree ? 'Y' : 'N'); T.put(12, 4, 'You rent the week out and the owner gets a check.', 'b'); },
-      enter(v, c) { const k = v.yn.toUpperCase(); if (!'YN'.includes(k) || !k) return A.err('ANSWER Y OR N', 'yn'); const o = M.owner(R(), c.id), w = o.weeks[c.wk]; w.agree = k === 'Y'; o.hist.push(fmt(M.S.day) + ' ' + w.no + (w.agree ? ' INTO' : ' OUT OF') + ' RENTAL PROGRAM'); A.back(); A.say(w.no + (w.agree ? ' IS IN' : ' IS OUT OF') + ' THE RENTAL PROGRAM'); },
+      enter(v, c) { const k = v.yn.toUpperCase(); if (!'YN'.includes(k) || !k) return A.err('ANSWER Y OR N', 'yn'); const o = M.owner(R(), c.id), w = o.weeks[c.wk]; w.agree = k === 'Y'; M.ownerNote(o, w.no + (w.agree ? ' INTO' : ' OUT OF') + ' RENTAL PROGRAM'); A.back(); A.say(w.no + (w.agree ? ' IS IN' : ' IS OUT OF') + ' THE RENTAL PROGRAM'); },
     },
 
     MSGS: {
       title: 'Message Queue',
       draw(c) {
         T.put(4, 2, '5 shows the message on the desk beside you. F9 goes to the next one.', 'b'); row(6, [[2, 'Opt', 'w'], [7, 'Time', 'w'], [17, 'Resort', 'w'], [25, 'From', 'w'], [50, 'How', 'w'], [64, 'Waits until', 'w']]);
-        list(c, M.S.tickets.slice(), 7, 13, (t, r, id) => { T.field(id, r, 3, 1); row(r, [[7, M.clock(t.at), 'g'], [17, t.code, 'y'], [25, cut(t.via === 'note' ? (t.by ? 'HANK' : 'DALE') : t.via === 'fax' ? t.co + ' INBOUNDS' : M.who(t.who), 23), 'w', () => A.run(() => { M.S.sel = t.id; }, null, false)], [50, { phone: 'PHONE', fax: 'FAX', note: 'NOTE', counter: 'AT COUNTER' }[t.via]], [64, t.due ? M.clock(t.due) : t.via === 'counter' ? 'CLOSING' : '-']]); if (t.id === M.S.sel) T.put(r, 76, 'OPEN', 'yR'); }, 'NO MESSAGES');
+        list(c, M.S.tickets.slice(), 7, 13, (t, r, id) => { T.field(id, r, 3, 1); row(r, [[7, M.clock(t.at), 'g'], [17, t.code, 'y'], [25, cut(t.via === 'note' ? (t.by ? 'HANK' : 'DALE') : t.via === 'fax' ? D.REFER[t.co] + ' INBOUNDS' : M.who(t.who), 23), 'w', () => A.run(() => { M.S.sel = t.id; }, null, false)], [50, { phone: 'PHONE', fax: 'FAX', note: 'NOTE', counter: 'AT COUNTER' }[t.via]], [64, t.due ? M.clock(t.due) : t.via === 'counter' ? 'CLOSING' : '-']]); if (t.id === M.S.sel) T.put(r, 76, 'OPEN', 'yR'); }, 'NO MESSAGES');
       },
       enter(v, c) { const o = opts(v, c)[0]; if (!o) return A.back(); M.S.sel = o[1].id; A.say('MESSAGE IS ON THE DESK'); },
     },
@@ -549,13 +623,12 @@
   function at(c) { const k = Math.floor((T.c - 9) / 5), l = c.cells && T.c >= 9 && c.cells[T.r + ':' + k]; return l && l[l.length - 1]; }
   // The reservation's bottom menu. "7 201" blocks room 201 in one go.
   function resMenu(c, s) {
-    const w = String(s).toUpperCase().split(/\s+/), x = M.res(R(), c.id), key = { 1: 'F2', 2: 'F8', 9: 'F10' }[w[0]];
-    if (w[0] === '7') { if (openRoom(c) && w[1]) roomIt(c, +w[1] || 0); return; }
-    if (w[0] === '3') return x.owner ? A.go('OWNER', { id: x.owner }) : A.err('THIS GUEST IS NOT AN OWNER', 'sel');
-    if (w[0] === '4') return A.go('CHART', { from: Math.max(M.S.day, x.arr - 2) });
-    if (!key) return A.err('PICK 1, 2, 3, 4, 7 OR 9', 'sel');
-    if (c.sure === key || key === 'F2') return SCR.RES.keys(c)[key][1]();
-    SCR.RES.keys(c)[key][1](); if (c.arm) { A.msg[0] = A.msg[0].replace(/PRESS F10 AGAIN/, 'TYPE 9 AGAIN').replace(/F8 TO/, 'TYPE 2 AGAIN TO'); A.keep = null; }
+    const w = String(s).toUpperCase().split(/\s+/), x = M.res(R(), c.id), part = { 1: 'top', 2: 'name', 3: 'pay', 4: 'note' }[w[0]], key = { 8: 'F8', 10: 'F10' }[w[0]];
+    if (w[0] === '7' || w[0] === '5') { if (openRoom(c) && w[1]) roomIt(c, +w[1] || 0); return; }
+    if (part) { if (x.st !== 'RES' && !(x.st === 'INH' && (part === 'name' || part === 'note'))) return A.err('RESERVATION IS ' + M.status(x)); c.part = part; return; }
+    if (w[0] === '9') { const e = M.checkOut(R(), x); return e ? A.err(e, 'sel') : A.say(x.last + ' IS CHECKED OUT. HOUSEKEEPING HAS ' + x.rooms[x.n - 1]); }
+    if (!key) return A.err('PICK A NUMBER FROM THE MENU', 'sel');
+    SCR.RES.keys(c)[key][1](); if (c.arm) { A.msg[0] = A.msg[0].replace(/PRESS F10 AGAIN/, 'TYPE 10 AGAIN').replace(/F8 TO/, 'TYPE 8 AGAIN TO'); A.keep = null; }
   }
   function openRoom(c) {
     const x = M.res(R(), c.id); if (x.st !== 'RES') { c.room = false; return A.err(x.st === 'INH' ? 'GUEST IS ALREADY IN HOUSE' : 'RESERVATION IS ' + M.status(x)); }
@@ -585,7 +658,7 @@
       const x = get(y);
       if (k === 'C') { const e = M.checkIn(r, x); if (e) { if (n) for (const q in v) if (/^o\d/.test(q)) v[q] = ''; const note = e.includes('F8') ? x.id + ' CHANGES ROOMS MID-STAY. FIX IT, OR 5 THEN F8' : e; return A.err((n ? n + ' IN. ' : '') + note, f); } n++; v[f] = ''; A.say(x.last + ' IS IN ' + x.rooms[0] + '. ENJOY THE STAY'); }
       else if (k === 'U') { const e = M.unblock(r, x); if (e) return A.err(e, f); A.say(x.id + ' ' + x.last + ' UNBLOCKED'); }
-      else if (k === '5') return open(x.id); else if (k === '2') return x.st === 'RES' ? open(x.id, { edit: true }) : A.err('RESERVATION IS ' + M.status(x), f);
+      else if (k === '5') return open(x.id); else if (k === '2') return x.st === 'RES' ? open(x.id, { part: 'top' }) : A.err('RESERVATION IS ' + M.status(x), f);
       else if (k === 'B') { open(x.id, { quick: true }); return openRoom(A.c); } else if (k === '4') return A.go('CHART', { from: Math.max(M.S.day, x.arr - 2) });
       else return A.err('THAT OPTION IS NOT ON THE LIST', f);
     }
@@ -593,11 +666,13 @@
   }
   function pickAvail(c, u, k, f) {
     if (c.owner) {
-      const r = R(), o = M.owner(r, c.owner), w = o.weeks[c.wk], b = M.book(r, { type: 'OWN', last: o.last, first: o.first, owner: o.id, phone: o.phone, arr: c.from, n: c.n2, utype: w.type, unit: u.u, by: 'DESK' });
-      if (b.err) return A.err(b.err, f); w.st = 'BOOKED'; w.res = b.x.id; A.back(); return A.say(b.x.id + ' BOOKED. ' + o.last + ' IN ' + u.u + ' ' + fmt(b.x.arr));
+      const o = M.owner(R(), c.owner); if (k !== '1' && k !== '2') return A.err('USE 1 FOR THEIR WEEK OR 2 FOR BONUS TIME', f);
+      if (k === '1' && !c.own) return A.err('THAT WEEK IS ALREADY USED. 2 IS BONUS TIME', f); if (k === '1' && c.n2 !== 7) return A.err('AN OWNER WEEK IS 7 NIGHTS. 2 IS BONUS TIME', f);
+      const pre = { refer: 'OWNER', code: k === '1' ? 'RT' : 'BT', arr: fmt(c.from), n: c.n2, utype: c.type, conf: o.id, unit: u.u }; for (const q of ['last', 'first', 'addr', 'city', 'phone', 'email']) pre[q] = o[q];
+      return A.go('BOOK', { type: 'OWN', owner: o.id, wk: c.wk, pre });
     }
     if (k !== '1' && k !== '3') return A.err('USE 1 OR 3', f);
-    A.go('BOOK', { type: k === '1' ? 'RNT' : 'EXC', pre: { arr: fmt(c.from), n: c.n2, utype: u.type, unit: u.u } });
+    A.go('BOOK', { type: k === '1' ? 'RNT' : 'EXC', pre: { refer: k === '1' ? 'RENT' : '', code: k === '1' ? 'R1' : 'EX', arr: fmt(c.from), n: c.n2, utype: u.type, unit: u.u } });
   }
   function ownerLine(c) { const o = M.owner(R(), c.id); row(4, [[2, 'Acct', 't'], [7, o.id, 'y'], [14, M.who(o), 'w'], [44, o.city]]); return o; }
 
