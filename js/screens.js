@@ -33,7 +33,7 @@
     if (host && M.S && !SCR[A.scr].bare) { M.S.today.trips++; M.trip(); }
     A.save(); A.draw(A.keep ? v : null); A.onHost(); A.onSound('enter');
   };
-  A.save = () => { if (M.S) try { localStorage.setItem(KEY, JSON.stringify({ ...M.S, events: [], user: A.user })); } catch (e) { /* private window */ } };
+  A.save = () => { if (M.S) try { localStorage.setItem(KEY, JSON.stringify({ ...M.S, events: [], user: A.user })); A.unsaved = false; } catch (e) { A.unsaved = true; } };
   A.saved = () => { try { const s = JSON.parse(localStorage.getItem(KEY)); return s && s.v === 1 ? s : null; } catch (e) { return null; } };
 
   A.draw = v => {
@@ -46,7 +46,7 @@
     if (A.msg) T.put(22, 2, A.msg[0].slice(0, 78), A.msg[1]);
     let r = 23, c = 2; const map = A.keys(), ks = Object.keys(map).sort((a, b) => a.slice(1) - b.slice(1));
     for (const k of ks) { const t = k + '=' + map[k][0]; if (c + t.length > 79) { r++; c = 2; } T.put(r, c, k, 'w', () => A.key(k)); T.put(r, c + k.length, '=' + map[k][0], 'b', () => A.key(k)); c += t.length + 2; }
-    T.oia = s.bare ? '' : M.S.tickets.length ? 'MSG ' + M.S.tickets.length : '';
+    T.oia = s.bare ? '' : A.unsaved ? 'NOT SAVING ON THIS DEVICE' : M.S.tickets.length ? 'MSG ' + M.S.tickets.length : '';
     if (v) { for (const k in v) T.set(k, v[k]); if (A.keep === true) T.go(...pos); else T.focus(A.keep); }
     else if (s.free && A.c.stay) T.go(...pos);
     else if (A.c.focus) { T.focus(A.c.focus); A.c.focus = ''; }
@@ -74,11 +74,11 @@
   const cut = (s, n) => String(s).slice(0, n);
   const hue = { OWN: 'g', RCI: 'y', II: 'p', OTH: 'b', RNT: 't' };
   // A scrolling list ("subfile"). draw(item, row) fills a line; codes typed in Opt fields come back as o0, o1...
-  function list(c, items, r0, rows, draw, none = 'NOTHING TO LIST') {
+  function list(c, items, r0, rows, draw, none = 'NOTHING TO LIST', h = 1) {
     c.n = items.length; c.rows = rows; c.top = Math.max(0, Math.min(c.top || 0, Math.floor(Math.max(0, items.length - 1) / rows) * rows)); c.items = items;
     if (!items.length) T.put(r0 + 1, 4, none, 'w');
-    items.slice(c.top, c.top + rows).forEach((x, i) => draw(x, r0 + i, 'o' + i));
-    if (items.length) { const more = c.top + rows < items.length; T.right(r0 + rows, 79, more ? 'More...' : 'Bottom', 'w', more ? () => A.key('PageDown') : null); if (c.top) T.put(r0 + rows, 62, 'Page up', 'w', () => A.key('PageUp')); }
+    items.slice(c.top, c.top + rows).forEach((x, i) => draw(x, r0 + i * h, 'o' + i));
+    if (items.length) { const more = c.top + rows < items.length; T.right(r0 + rows * h, 79, more ? 'More...' : 'Bottom', 'w', more ? () => A.key('PageDown') : null); if (c.top) T.put(r0 + rows * h, 62, 'Page up', 'w', () => A.key('PageUp')); }
   }
   function page(c, d) { if (SCR[A.scr].page) return SCR[A.scr].page(c, d); if (!c.rows) return A.err('NO MORE PAGES'); const t = (c.top || 0) + d * c.rows; if (t < 0 || t >= c.n) return A.err(d > 0 ? 'BOTTOM OF THE LIST' : 'TOP OF THE LIST'); c.top = t; }
   const opts = (v, c) => (c.items || []).slice(c.top, c.top + c.rows).map((x, i) => [(v['o' + i] || '').toUpperCase(), x, 'o' + i]).filter(x => x[0]);
@@ -92,11 +92,11 @@
 
   // The top line of a reservation, in the order it was always keyed.
   const TOP = [['init', 'Initials', 2, 3], ['pin', '', 6, 3, 'pin'], ['refer', 'Refer', 12, 5], ['rate', 'Rate', 19, 7, 'amt'], ['arr', 'Start', 28, 8, 'date'], ['n', 'Nts', 38, 2, 'num'], ['end', 'End', 42, 8, 'date'], ['code', 'Code', 52, 2], ['utype', 'Type', 58, 2], ['conf', 'Conf/Acct', 64, 8]];
-  const topVals = x => ({ init: x.by, refer: D.REFER[x.type], rate: x.rate ? x.rate.toFixed(2) : '', arr: fmt(x.arr), n: x.n, end: fmt(M.end(x)), code: x.code, utype: x.utype, conf: x.owner || x.conf });
+  const topVals = x => ({ init: x.by, refer: D.REFER[x.type], rate: x.rate ? x.rate.toFixed(2) : '', arr: fmt(x.arr), n: x.n, end: fmt(M.end(x)), code: x.code, utype: x.utype, conf: ['RT', 'BT', 'RV'].includes(x.code) ? x.owner || '' : x.conf });
   const topPart = (v, edit) => TOP.forEach(([id, l, c, len, kind]) => { T.put(4, c, l, 't'); if (edit) T.field(id, 5, c, len, v[id], kind); else T.put(5, c, id === 'pin' ? '' : v[id], id === 'code' ? 'w' : 'g'); });
   function namePart(v, edit) { const f = (r, c, l, w, id, len) => edit ? ask(r, c, l, w, id, len, v[id]) : show(r, c, l, w, v[id]); f(7, 2, 'Last name', 18, 'last', 18); f(7, 44, 'First name', 14, 'first', 14); f(8, 2, 'Address', 18, 'addr', 30); f(9, 2, 'City ST ZIP', 18, 'city', 26); f(10, 2, 'Phone', 18, 'phone', 12); f(10, 36, 'Email', 10, 'email', 32); }
   function cardFields(v) { lead(13, 2, 'Card  VI MC AX DS', 22); T.field('ct', 13, 25, 2, v.ct); T.put(13, 29, 'Last 4', 't'); T.field('c4', 13, 36, 4, v.c4, 'num'); T.put(13, 42, 'Exp', 't'); T.field('cx', 13, 46, 4, v.cx, 'num'); }
-  function codeHelp() { T.put(18, 2, 'Refer', 't'); T.put(18, 9, 'OWNER  RCI  II  OTHER  RENT', 'b'); T.put(19, 2, 'Code', 't'); T.put(19, 9, 'RT=Regular  BT=Bonus 50%  VT=Vacation 30% off  RV=Rented by owner', 'b'); T.put(20, 9, 'EX=Exchange  R1=Rack  R2=AAA  R3=Weekly  R4=Corporate  R5=Last minute', 'b'); }
+  function codeHelp() { T.put(18, 2, 'Refer', 't'); T.put(18, 9, 'OWNER  RCI  II  OTHER  RENT', 'b'); T.put(19, 2, 'Code', 't'); T.put(19, 9, 'RT=Regular  BT=Bonus 50%  VT=Vacation 30% off  RV=Rental by owner', 'b'); T.put(20, 9, 'EV=Exchanged  EX=Exchange guest  RR=Rack  R1-R5=10% to 50% off', 'b'); }
   // Initials and the 3-digit code. The code never shows on the screen.
   function whoIs(v) {
     const k = (v.init || '').toUpperCase(), on = M.S.staff; if (!/^[A-Z]{3}$/.test(k)) return A.err('ENTER YOUR 3 INITIALS TO START IT', 'init');
@@ -114,17 +114,20 @@
     const e0 = String(was.end || ''), n0 = String(was.n || ''); let n = +v.n || 0;
     if (v.end && v.end !== e0) { const e = when(v, 'end'); if (e == null) return; if (!v.n || v.n === n0) n = e - arr; else if (e !== arr + n) return A.err('END IS NOT ' + n + ' NIGHTS AFTER THE START', 'end'); }
     if (!(n >= 1 && n <= 30)) return A.err('NIGHTS MUST BE 1 TO 30', 'n');
-    const code = up('code') || { OWN: 'RT', RNT: 'R1' }[type] || 'EX', k = D.CODES[code]; if (!k) return A.err(code + ' IS NOT A CODE', 'code'); if (!k.for.includes(type)) return A.err('CODE ' + code + ' DOES NOT GO WITH ' + D.REFER[type], 'code');
+    const code = up('code') || { OWN: 'RT', RNT: 'RR' }[type] || 'EX', k = D.CODES[code]; if (!k) return A.err(code + ' IS NOT A CODE', 'code'); if (!k.for.includes(type)) return A.err('CODE ' + code + ' DOES NOT GO WITH ' + D.REFER[type], 'code');
     const t = utype(v, 'utype'); if (!t) return;
     let cf = up('conf'), own = 0;
-    if (code === 'EX') { if (!/^[RIO]\d{6}$/.test(cf) || cf[0] !== type[0]) return A.err('CONFIRMATION IS ' + type[0] + ' AND 6 DIGITS', 'conf'); if (r.res.some(q => q !== x && q.conf === cf && M.live(q))) return A.err(cf + ' IS ALREADY ENTERED', 'conf'); }
-    else if (['RT', 'BT', 'RV'].includes(code)) { own = M.owner(r, cf) ? +cf : 0; if (!own) return A.err(cf ? 'ACCOUNT ' + cf + ' IS NOT ON FILE' : 'TYPE THE OWNER ACCOUNT NUMBER', 'conf'); cf = ''; } else cf = '';
+    if (code === 'EX') { if (!/^[RIO]\d{6}$/.test(cf) || cf[0] !== type[0]) return A.err('CONFIRMATION IS ' + type[0] + ' AND 6 DIGITS', 'conf'); if (r.res.some(q => q !== x && q.conf === cf && M.live(q))) return A.err(cf + ' IS ALREADY ENTERED', 'conf'); own = x ? x.owner : 0; }
+    else if (code === 'EV' && x && x.owner) { own = x.owner; cf = ''; }
+    else if (['RT', 'BT', 'RV', 'EV'].includes(code)) { if (!cf && x && x.owner) cf = String(x.owner); own = M.owner(r, cf) ? +cf : 0; if (!own) return A.err(cf ? 'ACCOUNT ' + cf + ' IS NOT ON FILE' : 'TYPE THE OWNER ACCOUNT NUMBER', 'conf'); cf = ''; } else cf = '';
+    const days = D.RESORTS[r.code].bonus; if (code === 'BT' && arr - M.S.day > days && !(x && x.arr === arr)) return A.err('BONUS TIME OPENS ' + days + ' DAYS AHEAD AT ' + r.code, 'arr');
+    if (x && code === 'RT' && arr !== x.arr) { const w = M.owner(r, own).weeks.find(w => w.res === x.id), no = w && M.cantUse(r, w, arr); if (no) return A.err(no, 'arr'); }
     const auto = !v.rate || (v.rate === String(was.rate || '') && (code !== was.code || t !== was.utype));
     return { by, type, code, arr, n, utype: t, conf: cf, owner: own, rate: auto ? M.rateFor(r, code, t) : M.cents(+v.rate || 0) };
   }
 
-  const MENU = [[1, 'Search by Reservation Number', 'FIND'], [2, 'New Reservation', 'BOOK', { type: 'RNT', pre: { refer: 'RENT', code: 'R1' } }], [3, 'Exchange Inbound Entry  (RCI / II)', 'BOOK', { type: 'EXC', pre: { code: 'EX' } }], [4, 'Room Control Chart', 'CHART'], [5, 'Availability Search', 'AVAIL'],
-    [6, 'Out of Order Units', 'OOO'], [7, 'Departures and In House', 'INHOUSE'], [8, 'Search by Arrival Date', 'ARR'], [9, 'Exception Report', 'EXC'], [10, 'Rental Rates', 'RATES'], [11, 'Housekeeping', 'HK'], [12, 'Company and Improvements', 'CO'], [13, 'Owner Master Record', 'ACCT'], [14, 'Message Queue', 'MSGS'], [15, 'Night Audit  (End of Day)', 'AUDIT']];
+  const MENU = [[1, 'Search by Reservation Number', 'FIND'], [2, 'New Reservation', 'BOOK', { type: 'RNT', pre: { refer: 'RENT', code: 'RR' } }], [3, 'Exchange Inbounds  (RCI / II / Other)', 'INB'], [4, 'Room Control Chart', 'CHART'], [5, 'Availability Search', 'AVAIL'],
+    [6, 'Out of Order Units', 'OOO'], [7, 'Departures and In House', 'INHOUSE'], [8, 'Search by Arrival Date', 'ARR'], [9, 'Exception Report', 'EXC'], [10, 'Resort Guide and Rates', 'RATES'], [11, 'Housekeeping', 'HK'], [12, 'Company and Improvements', 'CO'], [13, 'Owner Master Record', 'ACCT'], [14, 'Message Queue', 'MSGS'], [15, 'Night Audit  (End of Day)', 'AUDIT']];
 
   const SCR = {
     SIGN: {
@@ -151,13 +154,13 @@
       draw() {
         MENU.forEach(([n, t], i) => { T.right(4 + i, 5, n, 'w', () => A.run(() => pickMenu(String(n)))); T.put(4 + i, 7, t, 'g', () => A.run(() => pickMenu(String(n)))); });
         const S = M.S, r = R(), b = (i, l, v, a) => { T.put(6 + i, 53, l, 't'); T.right(6 + i, 78, v, a || 'w'); };
-        const due = r.res.filter(x => x.arr === S.day && x.st === 'RES'), ih = r.res.filter(x => x.st === 'INH'), ex = M.exceptions(r).length, dirty = r.units.filter(u => u.st === 'DIRTY').length;
+        const due = r.res.filter(x => x.arr === S.day && M.coming(x)), ih = r.res.filter(x => x.st === 'INH'), ex = M.exceptions(r).length, dirty = r.units.filter(u => u.st === 'DIRTY').length;
         T.put(4, 53, 'TODAY AT ' + r.code, 'y');
         b(0, 'Arrivals to come', due.filter(x => !x.here).length); b(1, 'At the counter now', due.filter(x => x.here).length, due.some(x => x.here) ? 'yR' : 'w');
         b(2, 'Checking out', ih.filter(x => M.end(x) <= S.day).length); b(3, 'Units to clean', dirty); b(4, 'Units occupied', ih.length + ' OF ' + r.units.length);
         b(6, 'Exceptions', ex, ex ? 'rR' : 'w'); b(7, 'Messages', S.tickets.length, S.tickets.length ? 'yR' : 'w');
         b(8, 'Guest rating', S.rating.toFixed(1)); b(9, 'Cash on hand', usd(S.cash), S.cash < 0 ? 'r' : 'w');
-        T.put(17, 53, 'CAREER WEEK ' + M.careerWeek() + ' OF ' + M.WEEKS + (S.years > 1 ? '  YEAR ' + S.years : ''), 'y'); T.put(18, 53, M.rankAt(S.points || 0), 'w');
+        T.put(17, 53, 'WEEK ' + M.careerWeek() + ' OF ' + M.WEEKS + '  YEAR ' + (S.years || 1) + ' OF ' + M.YEARS, 'y'); T.put(18, 53, M.rankAt(S.points || 0), 'w');
         T.put(20, 2, 'Selection or command', 't'); T.put(20, 23, '===>', 'w'); T.field('cmd', 20, 28, 30);
       },
       enter(v) { pickMenu(v.cmd); },
@@ -187,7 +190,7 @@
         row(6, [[2, 'Opt', 'w'], [7, c.kind === 'OWN' ? 'Acct' : 'Res #', 'w'], [14, 'Name', 'w'], [40, c.kind === 'OWN' ? 'City' : 'Arrives', 'w'], [64, c.kind === 'OWN' ? 'Balance' : 'Status', 'w']]);
         if (c.q == null) return;
         const q = c.q, src = c.kind === 'OWN' ? R().owners : [...R().res, ...R().past.map(x => M.full(R(), x))], hit = src.filter(x => (x.last + ', ' + x.first).includes(q)).sort((a, b) => M.who(a).localeCompare(M.who(b)));
-        list(c, hit, 8, 12, (x, r, id) => { T.field(id, r, 3, 1); row(r, c.kind === 'OWN' ? [[7, x.id, 'y', () => A.run(() => A.go('OWNER', { id: x.id }))], [14, M.who(x)], [40, x.city.slice(0, 22)], [64, usd(x.bal), x.bal ? 'r' : 'g']] : [[7, x.id, 'y', () => A.run(() => open(x.id))], [14, M.who(x)], [40, fmt(x.arr) + '  ' + x.n + ' NTS'], [64, M.status(x)]]); }, 'NO NAMES MATCH');
+        list(c, hit, 8, 12, (x, r, id) => { T.field(id, r, 3, 1); row(r, c.kind === 'OWN' ? [[7, x.id, x.former ? 'd' : 'y', () => A.run(() => A.go('OWNER', { id: x.id }))], [14, M.who(x), x.former ? 'd' : 'g'], [40, x.city.slice(0, 22), x.former ? 'd' : 'g'], [64, x.former ? 'FORMER OWNER' : usd(x.bal), x.former ? 'd' : x.bal ? 'r' : 'g']] : [[7, x.id, 'y', () => A.run(() => open(x.id))], [14, M.who(x)], [40, fmt(x.arr) + '  ' + x.n + ' NTS'], [64, M.status(x)]]); }, 'NO NAMES MATCH');
         c.focus = hit.length ? 'o0' : 'q';
       },
       enter(v, c) { const o = opts(v, c)[0]; if (o && v.q.toUpperCase() === (c.q || '')) return c.kind === 'OWN' ? A.go('OWNER', { id: o[1].id }) : open(o[1].id); c.q = v.q.toUpperCase(); c.top = 0; },
@@ -197,12 +200,12 @@
       title: c => ({ top: 'Change Reservation', name: 'Change Name and Address', pay: 'Payment and Confirmation', note: 'Add a Note' }[c.part] || 'Reservation'),
       draw(c) {
         const r = R(), x = M.res(r, c.id), P = c.part;
-        row(3, [[2, 'Res #', 't'], [8, x.id, 'y'], [16, M.status(x), x.st === 'CXL' ? 'r' : 'w'], [32, D.CODES[x.code].name + (x.type === 'RNT' && x.code !== 'RV' ? ' RATE' : ''), 'g']]); flagAt(3, 60, x);
+        row(3, [[2, 'Res #', 't'], [8, x.id, 'y'], [16, M.status(x), x.st === 'CXL' ? 'r' : 'w'], [32, D.CODES[x.code].name + '', 'g']]); flagAt(3, 58, x); if (x.owner && (x.code === 'EV' || x.code === 'EX')) { T.put(3, 70, 'ACCT', 't'); T.put(3, 75, x.owner, 'y', () => A.run(() => A.go('OWNER', { id: x.owner }))); }
         topPart(P === 'top' ? { ...topVals(x), init: '' } : topVals(x), P === 'top');
-        if (x.owner && P !== 'top') T.put(5, 64, x.owner, 'y', () => A.run(() => A.go('OWNER', { id: x.owner })));
+        if (x.owner && P !== 'top' && ['RT', 'BT', 'RV'].includes(x.code)) T.put(5, 64, x.owner, 'y', () => A.run(() => A.go('OWNER', { id: x.owner })));
         namePart(x, P === 'name');
         // third part: the money on the left, the room on the right
-        T.put(12, 2, 'Payment', 'w'); T.put(12, 53, 'Room block', 'w');
+        T.put(12, 2, 'Payment', 'w'); T.put(12, 53, D.RESORTS[r.code].blocks ? 'Room block' : 'Room, given out by resort', 'w');
         const card = x.card || {}, dep = D.RESORTS[r.code].dep ? 'FIRST NIGHT' : 'NONE HERE';
         if (P === 'pay') {
           cardFields({ ct: card.ct, c4: card.c4, cx: card.cx }); show(14, 2, 'Rack total', 22, usd(M.total(x)));
@@ -232,7 +235,7 @@
         if (c.room) return roomIt(c, +v.unit || 0);
         if (c.part === 'top') {
           const t = readTop(v, topVals(x), x); if (!t) return; const e = M.change(r, x, t); if (e) return A.err(e, 'arr');
-          x.by = t.by; c.part = ''; return A.say(x.id + ' CHANGED. ' + (M.noRoom(x) ? 'ITS ROOM IS TAKEN THOSE NIGHTS. 7 TO BLOCK ANOTHER' : 'ROOM ' + x.rooms[0] + ' IS BLOCKED'));
+          const ev = t.code === 'EV' && x.code === 'EV'; x.by = t.by; c.part = ''; return A.say(x.id + (ev ? ' IS EV, WAITING FOR A GUEST. ' : ' CHANGED. ') + (M.noRoom(x) ? 'ITS ROOM IS TAKEN THOSE NIGHTS. 7 TO BLOCK ANOTHER' : 'ROOM ' + x.rooms[0] + ' IS BLOCKED'));
         }
         if (c.part === 'name') { if (!v.last) return A.err('LAST NAME IS REQUIRED', 'last'); for (const k of ['last', 'first', 'addr', 'city', 'phone', 'email']) x[k] = up(k); c.part = ''; return A.say('NAME AND ADDRESS UPDATED'); }
         if (c.part === 'note') { x.note = v.note.toUpperCase(); c.part = ''; return A.say(v.note ? 'NOTE ADDED' : 'NOTE CLEARED'); }
@@ -285,7 +288,7 @@
         T.put(3, 2, 'NEW', 'yR'); T.put(3, 6, 'Enter your initials and code to start it. The number comes at the end.', 'b');
         topPart(p, true); namePart(p, true); T.put(12, 2, 'Payment', 'w'); cardFields(p);
         const q = c.ask; show(14, 2, 'Rack total', 22, q ? usd(M.cents(q.rate * q.n)) : ''); show(15, 2, 'Deposit', 22, !pol ? 'NONE AT THIS RESORT' : q ? usd(q.rate) + '  FIRST NIGHT' : 'FIRST NIGHT');
-        ask(16, 2, 'Room number', 22, 'unit', 3, p.unit, 'num'); ask(17, 2, 'Confirmation', 22, 'cfm', 1, p.cfm == null ? '0' : p.cfm, 'num'); T.put(17, 28, '0=None 1=Mail 2=Email', 'b');
+        if (D.RESORTS[r.code].blocks) ask(16, 2, 'Room number', 22, 'unit', 3, p.unit, 'num'); else show(16, 2, 'Room number', 22, 'GIVEN OUT BY THE RESORT'); ask(17, 2, 'Confirmation', 22, 'cfm', 1, p.cfm == null ? '0' : p.cfm, 'num'); T.put(17, 28, '0=None 1=Mail 2=Email', 'b');
         if (q) { T.put(12, 53, 'Open all ' + q.n + ' nights', 'w'); (c.near || []).slice(0, 10).forEach((u, i) => T.put(13 + i % 5, i < 5 ? 53 : 66, u.u + ' ' + u.type, u.u === +p.unit ? 'w' : 'g', () => { T.set('unit', u.u); A.key('Enter'); })); if (!c.near.length) T.put(13, 53, 'NOTHING. SEE MENU 4', 'y'); }
         codeHelp(); T.put(21, 2, c.last || '', 'g');
       },
@@ -295,20 +298,24 @@
         const o = t.owner && M.owner(r, t.owner); if (o && t.code !== 'RV' && !v.last) for (const k of ['last', 'first', 'addr', 'city', 'phone', 'email']) p[k] = o[k];
         if (!p.last) return A.err('LAST NAME IS REQUIRED', 'last');
         const card = readCard(v); if (!card) return; if (!'012'.includes(v.cfm || '0')) return A.err('CONFIRMATION IS 0, 1 OR 2', 'cfm'); if (v.cfm === '2' && !p.email) return A.err('TYPE AN EMAIL ADDRESS TO SEND IT TO', 'email');
-        let wk = null; if (o && (t.code === 'RT' || t.code === 'RV')) { const ok = w => w && w.st === 'OPEN' && !w.agree && w.type === t.utype; wk = ok(o.weeks[c.wk]) ? o.weeks[c.wk] : o.weeks.find(ok); if (!wk) return A.err('ACCT ' + o.id + ' HAS NO OPEN ' + t.utype + ' WEEK. BT IS BONUS TIME', 'code'); if (t.n !== 7) return A.err('AN OWNER WEEK IS 7 NIGHTS', 'n'); }
+        let wk = null; if (o && (t.code === 'RT' || t.code === 'RV')) {
+          const l = [o.weeks[c.wk], ...o.weeks].filter(w => w && w.st === 'OPEN' && !w.agree && w.type === t.utype); wk = l.find(w => !M.cantUse(r, w, t.arr));
+          if (!wk) return A.err(l[0] ? M.cantUse(r, l[0], t.arr) : 'ACCT ' + o.id + ' HAS NO OPEN ' + t.utype + ' WEEK. BT IS BONUS TIME', l[0] ? 'arr' : 'code'); if (t.n !== 7) return A.err('AN OWNER WEEK IS 7 NIGHTS', 'n');
+        }
         const key = [t.arr, t.n, t.utype].join();
         if (c.seen !== key && !(v.unit && !c.seen)) {
           c.seen = key; c.ask = t; c.near = M.freeUnits(r, t.utype, t.arr, t.n, null, true).sort((a, b) => M.rank(a.type) - M.rank(b.type) || a.u - b.u);
           p.unit = c.near.some(u => u.u === +v.unit) ? v.unit : c.near.length ? c.near[0].u : ''; c.pre = c.shown = p; c.focus = 'unit';
+          if (!D.RESORTS[r.code].blocks) { c.focus = 'cfm'; return c.near.length ? A.say('A ' + t.utype + ' IS OPEN ALL ' + t.n + ' NIGHTS. ENTER SAVES IT') : A.err('NOTHING IS OPEN ALL ' + t.n + ' NIGHTS', 'arr'); }
           return A.say(c.near.length ? 'ROOM ' + p.unit + ' IS OPEN. ENTER SAVES IT, OR TYPE ANOTHER ROOM' : 'NOTHING IS OPEN ALL ' + t.n + ' NIGHTS. ENTER SAVES IT WITH NO ROOM');
         }
         const b = M.book(r, { type: t.type, code: t.code, rate: t.rate, conf: t.conf, owner: t.owner, by: t.by, arr: t.arr, n: t.n, utype: t.utype, last: p.last.toUpperCase(), first: (p.first || '').toUpperCase(), addr: (p.addr || '').toUpperCase(), city: (p.city || '').toUpperCase(), phone: p.phone || '', email: (p.email || '').toUpperCase(), card, confirm: v.cfm || '0', unit: +v.unit || 0 });
-        if (b.err) { c.ask = t; return A.err(b.err, 'unit'); }
+        if (b.err) { c.ask = t; return A.err(b.err, D.RESORTS[r.code].blocks ? 'unit' : 'arr'); }
         const x = b.x; if (wk) { wk.st = 'BOOKED'; wk.res = x.id; }
         const msg = 'RESERVATION ' + x.id + ' ASSIGNED. ' + (x.rooms[0] ? 'ROOM ' + x.rooms[0] : 'NO ROOM BLOCKED YET') + (x.paid ? '. ' + usd(x.paid) + ' DEPOSIT CHARGED' : '');
         if (c.owner) { while (A.st.length && A.scr !== 'OWNER') A.back(); return A.say(msg); }
         A.say(msg); const ex = t.code === 'EX';
-        A.c = { type: c.type, last: `LAST ONE  ${x.id}  ${M.who(x)}  ${fmt(t.arr)}  ${t.n} NTS  ${x.rooms[0] || 'NO ROOM'}`, pre: ex ? { init: t.by, pin: v.pin, refer: D.REFER[t.type], code: 'EX' } : { refer: 'RENT', code: 'R1' }, focus: ex ? 'arr' : 'init' };
+        A.c = { type: c.type, last: `LAST ONE  ${x.id}  ${M.who(x)}  ${fmt(t.arr)}  ${t.n} NTS  ${x.rooms[0] || 'NO ROOM'}`, pre: ex ? { init: t.by, pin: v.pin, refer: D.REFER[t.type], code: 'EX' } : { refer: 'RENT', code: 'RR' }, focus: ex ? 'arr' : 'init' };
       },
       keys: () => ({ F5: ['Availability', v => { const d = parse(v.arr || ''); A.go('AVAIL', { from: d == null ? M.S.day + 1 : d, n: +v.n || 7 }); }] }),
     },
@@ -374,7 +381,7 @@
         ask(4, 2, 'Arrival date', 16, 'from', 8, fmt(c.from), 'date'); ask(4, 32, 'Nights', 10, 'n', 2, c.n2, 'num'); if (o) T.put(4, 50, 'ACCT ' + o.id + ' ' + cut(M.who(o), 18), 'y'); else ask(4, 50, 'Type', 8, 'type', 2, c.type || '');
         for (let i = 0; i < 14; i++) T.put(6, 10 + i * 5, dow(c.from + i).slice(0, 2) + fmt(c.from + i).slice(3, 5), i < c.n2 ? 'w' : 'b');
         const ts = D.TYPES.filter(t => c.type ? t === c.type : 1); ts.forEach((t, k) => { T.put(7 + k, 2, t + ' open', 't'); for (let i = 0; i < 14; i++) { const n = r.units.filter(u => u.type === t && M.nightOpen(r, u.u, c.from + i)).length; T.put(7 + k, 12 + i * 5, n, n ? 'g' : 'r'); } });
-        row(11, [[2, 'Opt', 'w'], [7, 'Unit', 'w'], [13, 'Type', 'w'], [19, 'View', 'w'], [32, 'Rate', 'w'], [40, 'Open from', 'w'], [52, 'Open until', 'w']]); T.put(11, 63, o ? (c.own ? '1=Week  2=Bonus' : '2=Bonus time') : '1=Rent 3=Inbnd', 'b');
+        row(11, [[2, 'Opt', 'w'], [7, 'Unit', 'w'], [13, 'Type', 'w'], [19, 'View', 'w'], [32, 'Rate', 'w'], [40, 'Open from', 'w'], [52, 'Open until', 'w']]); T.put(11, 63, o ? (c.own ? '1=Week  2=Bonus' : '2=Bonus time') : '1=Book', 'b');
         const us = r.units.filter(u => (!c.type || u.type === c.type) && M.isFree(r, u.u, c.from, c.n2));
         list(c, us, 12, 8, (u, rr, id) => { let a = c.from, z = c.from + c.n2; while (a > M.S.day && M.nightOpen(r, u.u, a - 1)) a--; while (z < c.from + 45 && M.nightOpen(r, u.u, z)) z++; T.field(id, rr, 3, 1); row(rr, [[7, u.u, 'w', () => A.run(() => pickAvail(c, u, c.owner && !(c.own && c.n2 === 7) ? '2' : '1'))], [13, u.type], [19, u.view], [32, '$' + r.rates[u.type]], [40, fmt(a)], [52, fmt(z)]]); if (z - a === c.n2) T.put(rr, 64, 'EXACT FIT', 'y'); }, 'NO SINGLE UNIT IS OPEN FOR ALL ' + c.n2 + ' NIGHTS');
       },
@@ -439,13 +446,43 @@
       keys: () => ({ F6: ['Chart', () => A.go('CHART')] }),
     },
 
+    INB: {
+      title: 'Exchanges Waiting for a Guest',
+      draw(c) {
+        T.put(4, 2, 'Match each guest on the fax to the week their owner gave up.', 'b');
+        row(6, [[2, 'Opt', 'w'], [7, 'Res #', 'w'], [14, 'Start', 'w'], [28, 'Nts', 'w'], [33, 'Type', 'w'], [39, 'From', 'w'], [46, 'Acct', 'w'], [53, 'Owner', 'w']]);
+        const r = R(), l = r.res.filter(x => x.st === 'RES' && x.code === 'EV').sort((a, b) => a.arr - b.arr || a.id - b.id);
+        list(c, l, 7, 11, (x, rr, id) => { const o = M.owner(r, x.owner); T.field(id, rr, 3, 1); row(rr, [[7, x.id, 'y', () => A.run(() => inbound(c, x))], [14, fmt(x.arr) + ' ' + dow(x.arr)], [29, x.n], [33, x.utype], [39, x.type === 'OWN' ? '-' : D.REFER[x.type], hue[x.type]], [46, x.owner || '-', 'w'], [53, o ? M.who(o) : '']]); }, 'NO EXCHANGED WEEKS ARE WAITING');
+        T.put(20, 2, 'Reservation number', 't'); T.put(20, 22, '===>', 'w'); T.field('id', 20, 27, 5, '', 'num'); T.put(20, 34, 'or 1 beside one', 'b'); if (!A.keep) c.focus = l.length ? 'o0' : 'id';
+      },
+      enter(v, c) { if (v.id) { const x = getRes(v.id, 'id'); if (!x) return; return x.st === 'RES' && x.code === 'EV' ? inbound(c, x) : A.err(x.id + ' IS NOT WAITING. ITS CODE IS ' + x.code, 'id'); } const q = opts(v, c)[0]; q ? inbound(c, q[1]) : A.back(); },
+    },
+    ENTRY: {
+      title: 'Enter Inbound Guest',
+      draw(c) {
+        const r = R(), x = M.res(r, c.id), o = M.owner(r, x.owner), p = c.pre; row(3, [[2, 'Res #', 't'], [8, x.id, 'y'], [16, 'EV', 'yR'], [20, 'becomes', 'b'], [28, 'EX', 'w'], [44, o ? 'Week from ' + o.id + ' ' + cut(M.who(o), 22) : '', 'g']]); topPart(topVals(x), false);
+        T.put(7, 2, 'Initials', 't'); T.field('init', 7, 25, 3, p.init); T.field('pin', 7, 29, 3, p.pin, 'pin');
+        [['Company', 'co', 5], ['Confirmation', 'conf', 7], ['Last name', 'last', 18], ['First name', 'first', 14], ['Address', 'addr', 30], ['City ST ZIP', 'city', 26], ['Phone', 'phone', 12], ['Email', 'email', 32]].forEach(([l, id, n], i) => ask(8 + i, 2, l, 22, id, n, p[id]));
+        ask(16, 2, 'Send confirmation', 22, 'cfm', 1, '0', 'num'); T.put(16, 28, '0=None 1=Mail 2=Email', 'b'); T.put(20, 2, 'Type the guest from the fax, press Enter.', 'b');
+      },
+      enter(v, c) {
+        const r = R(), x = M.res(r, c.id), by = whoIs(v); if (!by) return; const co = { RCI: 'RCI', R: 'RCI', II: 'II', I: 'II', OTHER: 'OTH', OTH: 'OTH', O: 'OTH' }[v.co]; if (!co) return A.err('COMPANY IS RCI, II OR OTHER', 'co');
+        if (!/^[RIO]\d{6}$/.test(v.conf) || v.conf[0] !== co[0]) return A.err('CONFIRMATION IS ' + co[0] + ' AND 6 DIGITS', 'conf'); if (r.res.some(q => q !== x && q.conf === v.conf && M.live(q))) return A.err(v.conf + ' IS ALREADY ENTERED', 'conf');
+        if (!v.last) return A.err('LAST NAME IS REQUIRED', 'last'); if (!'012'.includes(v.cfm || '0')) return A.err('CONFIRMATION IS 0, 1 OR 2', 'cfm'); if (v.cfm === '2' && !v.email) return A.err('TYPE AN EMAIL ADDRESS TO SEND IT TO', 'email');
+        Object.assign(x, { code: 'EX', type: co, conf: v.conf, by, last: v.last, first: v.first, addr: v.addr, city: v.city, phone: v.phone, email: v.email, confirm: v.cfm || '0', mine: true });
+        A.back(); A.c.mem = { init: by, pin: v.pin, co: D.REFER[co] }; A.say(x.id + ' IS NOW EX. ' + M.who(x) + ', ' + fmt(x.arr) + (x.rooms[0] ? ', ROOM ' + x.rooms[0] : ''));
+      },
+    },
+
     RATES: {
-      title: 'Rental Rates',
+      title: 'Resort Guide and Rates',
       draw() {
-        const r = R(); row(5, [[4, 'Unit type', 'w'], [22, 'Nightly rate', 'w'], [40, 'Renters expect', 'w'], [60, 'Units', 'w']]);
-        D.TYPES.forEach((t, i) => { const n = r.units.filter(u => u.type === t).length; if (!n) return; T.put(7 + i * 2, 4, { ST: 'ST  STUDIO', '1B': '1B  1-BEDROOM', '2B': '2B  2-BEDROOM' }[t], 'g'); T.put(7 + i * 2, 22, '$', 't'); T.field('r' + t, 7 + i * 2, 24, 3, r.rates[t], 'num'); T.put(7 + i * 2, 42, 'ABOUT $' + M.worth(t), 't'); T.put(7 + i * 2, 61, n); });
-        const d = M.demand(r); T.put(14, 4, 'Rental calls', 't'); T.put(14, 22, d > 1.4 ? 'RINGING OFF THE HOOK' : d > .85 ? 'STEADY' : d > .5 ? 'SLOW' : 'VERY SLOW', d > .85 ? 'g' : 'y');
-        T.put(16, 4, 'Charge more and fewer people call. A better rating and property raise what', 'b'); T.put(17, 4, 'renters expect to pay. These are the R1 rates. The other codes work from them:', 'b'); T.put(19, 4, 'R2 AAA 90%   R3 Weekly 85%   R4 Corporate 80%   R5 Last minute 70%', 'g'); T.put(20, 4, 'BT Bonus time 50%   VT Vacation time 70%   RT, RV and EX no charge', 'g');
+        const r = R(), g = D.RESORTS[r.code], d = M.demand(r), span = l => l.map(([a, b]) => a + '-' + b).join(', ');
+        row(4, [[2, 'Rack rates', 'w'], [32, 'Renters expect', 'w'], [52, 'Rental calls', 't'], [66, d > 1.4 ? 'NONSTOP' : d > .85 ? 'STEADY' : d > .5 ? 'SLOW' : 'VERY SLOW', d > .85 ? 'g' : 'y']]);
+        D.TYPES.forEach((t, i) => { const n = r.units.filter(u => u.type === t).length; if (!n) return; T.put(5 + i, 2, { ST: 'ST  STUDIO', '1B': '1B  1-BEDROOM', '2B': '2B  2-BEDROOM' }[t]); T.put(5 + i, 20, '$', 't'); T.field('r' + t, 5 + i, 22, 3, r.rates[t], 'num'); T.put(5 + i, 32, 'ABOUT $' + M.worth(t), 't'); T.put(5 + i, 52, n + ' UNITS', 'b'); });
+        const l = (rr, t, v, a) => show(rr, 2, t, 18, v, a); l(9, 'Deposit', g.dep ? 'FIRST NIGHT' : 'NONE'); l(10, 'Cancel by', g.hours + ' HOURS BEFORE ARRIVAL, OR THE DEPOSIT IS KEPT'); l(11, 'Room blocking', g.blocks ? 'BLOCK A ROOM WHEN YOU BOOK' : 'DO NOT BLOCK. THE RESORT GIVES OUT ITS OWN ROOMS');
+        l(12, 'Owner weeks', '7 NIGHTS. FLOATERS BOOK THEIR OWN SEASON OR A LOWER ONE'); l(13, 'Bonus time', 'UP TO ' + g.bonus + ' DAYS AHEAD, HALF OF RACK'); l(14, 'Seasons by week', 'RED ' + span(g.red), 'r'); T.put(14, 44, 'WHITE ' + span(g.white), 'w'); T.put(14, 66, 'BLUE THE REST', 'b');
+        T.put(16, 2, 'Who gets which rental code', 'w'); D.RATEFOR.forEach(([k, t], i) => { const rr = 17 + i % 3, cc = i < 3 ? 2 : 42; T.put(rr, cc, k, 'w'); T.put(rr, cc + 4, Math.round(D.CODES[k].f * 100) + '%', 't'); T.put(rr, cc + 10, t); }); T.put(21, 2, 'New rates apply to new bookings. Charge more and fewer people call.', 'b');
       },
       enter(v) { const r = R(); for (const t of D.TYPES) if (v['r' + t] != null) { const n = +v['r' + t]; if (n < 20) return A.err('RATE IS TOO LOW', 'r' + t); r.rates[t] = n; } A.say('RATES SAVED FOR ' + r.code); },
     },
@@ -455,7 +492,7 @@
       draw(c) {
         const r = R(), S = M.S; ask(4, 2, 'Housekeepers', 18, 'hk', 1, r.hk, 'num'); T.put(4, 25, '$85 a day each. One unit takes ' + (S.own.includes('WASH') ? 50 : 75) + ' minutes.', 'b');
         row(6, [[2, 'Opt', 'w'], [7, 'Unit', 'w'], [14, 'Type', 'w'], [21, 'Status', 'w'], [34, 'Arriving today', 'w'], [66, '1=Clean first', 'b']]);
-        const ord = { DIRTY: 0, OCCUPIED: 2, CLEAN: 1 }; list(c, r.units.slice().sort((a, b) => ord[a.st] - ord[b.st] || a.u - b.u), 7, 14, (u, rr, id) => { const x = r.res.find(x => x.arr === S.day && x.st === 'RES' && x.rooms[0] === u.u); T.field(id, rr, 3, 1); row(rr, [[7, u.u, 'w'], [14, u.type], [21, u.st, u.st === 'DIRTY' ? 'yR' : u.st === 'CLEAN' ? 'g' : 'b'], [34, x ? M.who(x) : '', x && x.here ? 'y' : 'g'], [66, u.first ? 'NEXT' : '', 'w']]); });
+        const ord = { DIRTY: 0, OCCUPIED: 2, CLEAN: 1 }; list(c, r.units.slice().sort((a, b) => ord[a.st] - ord[b.st] || a.u - b.u), 7, 14, (u, rr, id) => { const x = r.res.find(x => x.arr === S.day && M.coming(x) && x.rooms[0] === u.u); T.field(id, rr, 3, 1); row(rr, [[7, u.u, 'w'], [14, u.type], [21, u.st, u.st === 'DIRTY' ? 'yR' : u.st === 'CLEAN' ? 'g' : 'b'], [34, x ? M.who(x) : '', x && x.here ? 'y' : 'g'], [66, u.first ? 'NEXT' : '', 'w']]); });
       },
       enter(v, c) { const r = R(), n = +v.hk, o = opts(v, c); if (n < 1 || n > 6) return A.err('1 TO 6 HOUSEKEEPERS', 'hk'); if (n !== r.hk) { r.hk = n; A.say(n + ' ON THE SCHEDULE'); } for (const [k, u, id] of o) { if (k !== '1') return A.err('USE 1', id); if (u.st !== 'DIRTY') return A.err('UNIT ' + u.u + ' IS ' + u.st, id); u.first = true; A.say('UNIT ' + u.u + ' IS NEXT'); } },
     },
@@ -481,25 +518,42 @@
     OWNER: {
       title: c => c.edit ? 'Update Owner Record' : 'Owner Master Record',
       draw(c) {
-        const o = M.owner(R(), c.id), e = c.edit, fl = (r, l, id, len) => e ? ask(r, 2, l, 20, id, len, o[id]) : show(r, 2, l, 20, o[id]);
-        show(4, 2, 'Account number', 20, o.id, 'y'); fl(5, 'Last name', 'last', 18); fl(6, 'First name', 'first', 14); fl(7, 'Street address', 'addr', 30); fl(8, 'City, state, ZIP', 'city', 26); fl(9, 'Phone', 'phone', 12);
-        show(4, 30, 'Owner since', 15, o.since || 2000); show(10, 2, 'Maintenance fee', 20, usd(o.bal), o.bal ? 'w' : 'g'); T.put(10, 36, o.bal ? 'DELINQUENT' : 'CURRENT', o.bal ? 'rR' : 'g');
-        T.put(4, 56, 'Notes on file', 't'); T.put(4, 71, o.notes.length, 'w'); o.notes.filter(n => !n.includes(' SYS ')).slice(-4).forEach((n, i) => T.put(5 + i, 56, cut(n.slice(9), 24), 'p'));
+        const r = R(), o = M.owner(r, c.id), e = c.edit, dim = o.former ? 'd' : 'g', fl = (rr, l, id, len) => e ? ask(rr, 2, l, 16, id, len, o[id]) : show(rr, 2, l, 16, o[id], dim), rt = (rr, l, v, a) => show(rr, 45, l, 18, v, a || dim);
+        show(4, 2, 'Account', 16, o.id, 'y'); if (o.former) T.put(4, 26, 'FORMER OWNER', 'wR');
+        fl(5, 'Last name', 'last', 18); fl(6, 'First name', 'first', 14); fl(7, 'Address', 'addr', 24); fl(8, 'City ST ZIP', 'city', 24); fl(9, 'Phone', 'phone', 12); fl(10, 'Email', 'email', 24);
+        show(11, 2, 'Maint fee', 16, usd(o.bal), o.bal ? 'w' : 'g'); T.put(11, 30, o.former ? '' : o.bal ? 'DELINQUENT' : 'CURRENT', o.bal ? 'rR' : 'g');
+        const w = o.weeks[0], sold = (o.sold || [])[0], seas = { RED: 'r', WHITE: 'w', BLUE: 'b' };
+        if (w) { rt(4, 'Room and week', w.unit + '  WEEK ' + w.wk); rt(5, 'Use', w.kind); rt(6, 'Years', { ANNUAL: 'EVERY YEAR', ODD: 'ODD YEARS', EVEN: 'EVEN YEARS' }[w.use], w.use === 'ANNUAL' ? '' : 'y'); rt(7, 'Season', w.season, seas[w.season]); rt(8, 'Rental agreement', w.agree ? 'YES' : 'NO'); rt(9, 'Escrow', usd(w.escrow || 0)); }
+        else if (sold) { rt(4, 'Sold', sold.no); rt(5, 'On', fmt(sold.on)); show(6, 45, 'New account', 18, sold.to, 'y', () => A.run(() => A.go('OWNER', { id: sold.to }))); }
+        rt(10, 'Owner since', o.since || 2000); rt(11, 'Notes on file', o.notes.length, 'w');
         if (e) { T.put(20, 2, 'Type changes, press Enter.', 'b'); return; }
-        T.put(12, 2, 'N', 'w'); row(12, [[3, '=Notes', 'b'], [12, 'O', 'w'], [13, '=History', 'b'], [24, 'A', 'w'], [25, '=Availability', 'b'], [41, 'P', 'w'], [42, '=Payment', 'b'], [53, 'B', 'w'], [54, '=Bank', 'b'], [62, 'R', 'w'], [63, '=Rental agrmt', 'b']]);
-        row(13, [[2, 'Opt', 'w'], [7, 'Interval', 'w'], [18, 'Kind', 'w'], [26, 'Type', 'w'], [33, 'This year', 'w'], [60, 'Rental agreement', 'w']]);
-        list(c, o.weeks, 14, 5, (w, r, id) => { T.field(id, r, 3, 1); row(r, [[7, w.no, 'y'], [18, w.kind], [26, w.type], [33, w.st === 'BOOKED' ? 'BOOKED' : w.st === 'BANKED' ? 'BANKED WITH ' + w.co : 'OPEN', w.st === 'OPEN' ? 'w' : 'g'], [60, w.agree ? 'YES' : 'NO']]); if (w.st === 'BOOKED') T.put(r, 40, w.res, 'y', () => A.run(() => open(w.res))); });
+        let cc = 2; for (const [k, t] of [['N', 'Notes'], ['O', 'History'], ['A', 'Availability'], ['P', 'Payment'], ['R', 'Rental agrmt'], ['D', 'Deed transfer']]) { T.put(12, cc, k, 'w'); T.put(12, cc + 1, '=' + t, 'b'); cc += t.length + 4; }
+        row(13, [[2, 'Opt', 'w'], [7, 'Interval', 'w'], [18, 'Use', 'w'], [26, 'Years', 'w'], [34, 'Season', 'w'], [42, 'Type', 'w'], [49, 'This year', 'w'], [68, 'Rental', 'w']]);
+        list(c, o.weeks.length ? o.weeks : [{ gone: true, no: sold ? sold.no : '-' }], 14, 5, (w, rr, id) => {
+          T.field(id, rr, 3, 1); if (w.gone) return row(rr, [[7, w.no, 'd'], [18, 'SOLD', 'd']]);
+          const x = w.st === 'BOOKED' && M.res(r, w.res), no = w.st === 'OPEN' && w.use !== 'ANNUAL' && (w.use === 'ODD') !== (M.year(M.S.day) % 2 === 1); row(rr, [[7, w.no, 'y'], [18, w.kind], [26, w.use], [34, w.season, seas[w.season]], [42, w.type], [49, x ? (x.code === 'EV' || x.code === 'EX' ? 'EXCHANGED' : 'BOOKED') : no ? 'NOT THEIR YEAR' : w.st, x ? 'g' : no ? 'y' : 'w'], [68, w.agree ? 'YES' : 'NO']]); if (x) T.put(rr, 59, w.res, 'y', () => A.run(() => open(w.res)));
+        });
       },
       enter(v, c) {
         const r = R(), o = M.owner(r, c.id);
-        if (c.edit) { if (!v.last) return A.err('LAST NAME IS REQUIRED', 'last'); for (const k of ['last', 'first', 'addr', 'city', 'phone']) o[k] = v[k].toUpperCase().replace(/\s+/g, ' '); c.edit = false; return A.say('OWNER RECORD UPDATED'); }
-        const q = opts(v, c)[0]; if (!q) return A.back(); const [k, w, f] = q, i = o.weeks.indexOf(w), can = () => w.st === 'OPEN' ? (w.agree ? A.err('THAT WEEK IS IN THE RENTAL PROGRAM', f) : true) : A.err('THAT WEEK IS ALREADY ' + w.st, f);
-        if (k === 'N') A.go('NOTES', { id: o.id }); else if (k === 'O') A.go('HIST', { id: o.id }); else if (k === 'P') o.bal ? A.go('PAY', { id: o.id }) : A.err('NOTHING IS OWED ON THIS ACCOUNT', f);
-        else if (k === 'A') { const own = w.st === 'OPEN' && !w.agree; A.go('AVAIL', { owner: o.id, wk: i, type: w.type, n: own ? 7 : 2, own }); }
-        else if (k === 'B') { if (w.st !== 'OPEN' || w.agree) return can(); A.go('BANK', { id: o.id, wk: i }); } else if (k === 'R') { if (w.st !== 'OPEN') return can(); A.go('AGREE', { id: o.id, wk: i }); }
-        else A.err('USE N, O, A, P, B OR R', f);
+        if (c.edit) { if (!v.last) return A.err('LAST NAME IS REQUIRED', 'last'); for (const k of ['last', 'first', 'addr', 'city', 'phone', 'email']) o[k] = v[k].toUpperCase().replace(/\s+/g, ' '); c.edit = false; return A.say('OWNER RECORD UPDATED'); }
+        const q = opts(v, c)[0]; if (!q) return A.back(); const [k, w, f] = q, i = o.weeks.indexOf(w);
+        if (k === 'N') return A.go('NOTES', { id: o.id }); if (k === 'O') return A.go('HIST', { id: o.id }); if (w.gone) return A.err('FORMER OWNER. N AND O STILL WORK', f);
+        if (k === 'P') return o.bal ? A.go('PAY', { id: o.id }) : A.err('NOTHING IS OWED ON THIS ACCOUNT', f);
+        if (k === 'A') { const own = w.st === 'OPEN' && !w.agree; return A.go('AVAIL', { owner: o.id, wk: i, type: w.type, n: own ? 7 : 2, own }); }
+        if (k === 'R') { if (!w.agree && w.st !== 'OPEN') return A.err('THAT WEEK IS ALREADY BOOKED', f); w.agree = !w.agree; M.ownerNote(o, 'RENTAL AGREEMENT ' + (w.agree ? 'ON FILE FOR ' : 'REMOVED FROM ') + w.no); return A.say(w.agree ? 'SIGNED RENTAL AGREEMENT IS ON FILE FOR ' + w.no : 'RENTAL AGREEMENT REMOVED FROM ' + w.no); }
+        if (k === 'D') return w.st === 'OPEN' ? A.go('DEED', { id: o.id, wk: i }) : A.err('THAT WEEK HAS A RESERVATION. FINISH IT FIRST', f);
+        A.err('USE N, O, A, P, R OR D', f);
       },
-      keys: c => c.edit ? { F4: ['Back', () => { c.edit = false; }] } : { F2: ['Update', () => { c.edit = true; c.focus = 'addr'; }], F6: ['Name search', () => A.go('NAMES', { kind: 'OWN' })] },
+      keys: c => c.edit ? { F4: ['Back', () => { c.edit = false; }] } : { F2: ['Name search', () => A.go('NAMES', { kind: 'OWN' })], F6: ['Update', () => { c.edit = true; c.focus = 'addr'; }] },
+    },
+    DEED: {
+      title: 'Deed Transfer',
+      draw(c) {
+        const o = ownerLine(c), w = o.weeks[c.wk]; T.put(6, 2, 'Selling', 't'); T.put(6, 10, w.no + '  ' + w.kind + '  ' + w.use + '  ' + w.season + '  ' + w.type, 'y'); T.put(8, 2, 'New owner. They get their own account number. ' + o.last + ' stays on file.', 'b');
+        T.put(10, 2, 'Initials', 't'); T.field('init', 10, 21, 3); T.field('pin', 10, 25, 3, '', 'pin'); [['Last name', 'last', 18], ['First name', 'first', 14], ['Address', 'addr', 24], ['City ST ZIP', 'city', 24], ['Phone', 'phone', 12], ['Email', 'email', 24]].forEach(([l, id, n], i) => ask(11 + i, 2, l, 18, id, n));
+      },
+      enter(v, c) { if (!whoIs(v)) return; if (!v.last || !v.first) return A.err('FIRST AND LAST NAME ARE REQUIRED', v.last ? 'first' : 'last'); const o = M.owner(R(), c.id), w = o.weeks[c.wk], f = {}; for (const k of ['last', 'first', 'addr', 'city', 'phone', 'email']) f[k] = v[k].replace(/\s+/g, ' '); const n = M.transfer(R(), o, w, f); A.back(); A.go('OWNER', { id: n.id }); if (A.st.length) A.st.push(['OWNER', { id: o.id }]); A.say('ACCOUNT ' + n.id + ' OPENED FOR ' + n.last + '. ' + w.no + ' MOVED FROM ' + o.id); },
     },
     NOTES: {
       title: 'Owner Notes',
@@ -514,8 +568,8 @@
       title: 'Owner Booking History',
       draw(c) {
         ownerLine(c); const r = R(), l = M.bookings(r, c.id).sort((a, b) => b.arr - a.arr);
-        row(6, [[2, 'Opt', 'w'], [7, 'Res #', 'w'], [14, 'Start', 'w'], [24, 'Nts', 'w'], [29, 'End', 'w'], [39, 'Unit', 'w'], [45, 'Type', 'w'], [51, 'Code', 'w'], [57, 'Status', 'w'], [70, 'By', 'w']]);
-        list(c, l, 7, 11, (x, rr, id) => { T.field(id, rr, 3, 1); row(rr, [[7, x.id, 'y', () => A.run(() => open(x.id))], [14, fmt(x.arr)], [25, x.n], [29, fmt(M.end(x))], [39, x.rooms[0] || '-', 'w'], [45, x.utype], [51, x.code, 'w'], [57, M.status(x), x.st === 'CXL' ? 'r' : x.st === 'OUT' ? 'b' : 'w'], [70, x.by]]); }, 'NO RESERVATIONS ON THIS ACCOUNT');
+        row(5, [[2, 'Opt', 'w'], [7, 'Res #', 'w'], [14, 'Start', 'w'], [24, 'Nts', 'w'], [29, 'End', 'w'], [39, 'Room', 'w'], [45, 'Type', 'w'], [51, 'Refer', 'w'], [58, 'Code', 'w'], [64, 'Status', 'w']]); row(6, [[14, 'Guest', 't'], [39, 'Rate', 't'], [51, 'Conf', 't'], [64, 'By', 't']]);
+        list(c, l, 7, 5, (x, rr, id) => { T.field(id, rr, 3, 1); row(rr, [[7, x.id, 'y', () => A.run(() => open(x.id))], [14, fmt(x.arr)], [25, x.n], [29, fmt(M.end(x))], [39, x.rooms[0] || '-', 'w'], [45, x.utype], [51, D.REFER[x.type], hue[x.type]], [58, x.code, 'w'], [64, M.status(x), x.st === 'CXL' ? 'r' : x.st === 'OUT' ? 'b' : 'w']]); row(rr + 1, [[14, cut(M.who(x), 24), 'b'], [39, x.rate ? usd(x.rate) : '', 'b'], [51, x.conf, 'b'], [64, x.by, 'b']]); }, 'NO RESERVATIONS ON THIS ACCOUNT', 2);
         T.put(20, 2, 'Reservation number', 't'); T.put(20, 22, '===>', 'w'); T.field('id', 20, 27, 5, '', 'num'); T.put(20, 34, 'or 5 beside one', 'b'); if (!A.keep) c.focus = 'id';
       },
       enter(v, c) { if (v.id) { const x = getRes(v.id, 'id'); if (x) open(x.id); return; } const q = opts(v, c)[0]; q ? open(q[1].id) : A.back(); },
@@ -525,22 +579,11 @@
       draw(c) { const o = ownerLine(c); show(7, 4, 'Maintenance fee due', 28, usd(o.bal), 'w'); ask(9, 4, 'Amount', 28, 'amt', 8, '', 'amt'); ask(10, 4, 'Paid by  CK VI MC CA', 28, 'how', 2, 'VI'); },
       enter(v, c) { const how = (v.how || '').toUpperCase(); if (!['CK', 'VI', 'MC', 'CA'].includes(how)) return A.err('PAID BY IS CK, VI, MC OR CA', 'how'); const o = M.owner(R(), c.id), e = M.pay(R(), o, +v.amt, how); if (e) return A.err(e, 'amt'); A.back(); A.say(usd(+v.amt) + ' POSTED TO ' + o.id + '. BALANCE ' + usd(o.bal)); },
     },
-    BANK: {
-      title: 'Bank a Week',
-      draw(c) { const o = ownerLine(c), w = o.weeks[c.wk]; show(7, 4, 'Interval', 28, w.no + '  ' + w.type, 'y'); ask(9, 4, 'Deposit with  RCI or II', 28, 'co', 3); T.put(12, 4, 'The exchange company gets the week and sends you an inbound guest.', 'b'); },
-      enter(v, c) { let k = v.co.toUpperCase(); if (k === 'R') k = 'RCI'; if (k === 'I') k = 'II'; if (!['RCI', 'II'].includes(k)) return A.err('COMPANY IS RCI OR II', 'co'); const o = M.owner(R(), c.id), w = o.weeks[c.wk]; w.st = 'BANKED'; w.co = k; M.ownerNote(o, 'BANKED ' + w.no + ' WITH ' + k); A.back(); A.say(w.no + ' BANKED WITH ' + k); },
-    },
-    AGREE: {
-      title: 'Rental Agreement',
-      draw(c) { const o = ownerLine(c), w = o.weeks[c.wk]; show(7, 4, 'Interval', 28, w.no + '  ' + w.type, 'y'); ask(9, 4, 'Rental program  Y or N', 28, 'yn', 1, w.agree ? 'Y' : 'N'); T.put(12, 4, 'You rent the week out and the owner gets a check.', 'b'); },
-      enter(v, c) { const k = v.yn.toUpperCase(); if (!'YN'.includes(k) || !k) return A.err('ANSWER Y OR N', 'yn'); const o = M.owner(R(), c.id), w = o.weeks[c.wk]; w.agree = k === 'Y'; M.ownerNote(o, w.no + (w.agree ? ' INTO' : ' OUT OF') + ' RENTAL PROGRAM'); A.back(); A.say(w.no + (w.agree ? ' IS IN' : ' IS OUT OF') + ' THE RENTAL PROGRAM'); },
-    },
-
     MSGS: {
       title: 'Message Queue',
       draw(c) {
         T.put(4, 2, '5 shows the message on the desk beside you. F9 goes to the next one.', 'b'); row(6, [[2, 'Opt', 'w'], [7, 'Time', 'w'], [17, 'Resort', 'w'], [25, 'From', 'w'], [50, 'How', 'w'], [64, 'Waits until', 'w']]);
-        list(c, M.S.tickets.slice(), 7, 13, (t, r, id) => { T.field(id, r, 3, 1); row(r, [[7, M.clock(t.at), 'g'], [17, t.code, 'y'], [25, cut(t.via === 'note' ? (t.by ? 'HANK' : 'DALE') : t.via === 'fax' ? D.REFER[t.co] + ' INBOUNDS' : M.who(t.who), 23), 'w', () => A.run(() => { M.S.sel = t.id; }, null, false)], [50, { phone: 'PHONE', fax: 'FAX', note: 'NOTE', counter: 'AT COUNTER' }[t.via]], [64, t.due ? M.clock(t.due) : t.via === 'counter' ? 'CLOSING' : '-']]); if (t.id === M.S.sel) T.put(r, 76, 'OPEN', 'yR'); }, 'NO MESSAGES');
+        list(c, M.S.tickets.slice(), 7, 13, (t, r, id) => { T.field(id, r, 3, 1); row(r, [[7, M.clock(t.at), 'g'], [17, t.code, 'y'], [25, cut(t.title ? t.title.toUpperCase() : t.via === 'note' ? 'DALE' : t.via === 'fax' ? D.REFER[t.co] + (t.kind === 'DEPOSIT' ? ' DEPOSIT REPORT' : ' INBOUNDS') : M.who(t.who), 23), 'w', () => A.run(() => { M.S.sel = t.id; }, null, false)], [50, { phone: 'PHONE', fax: 'FAX', note: 'NOTE', counter: 'AT COUNTER' }[t.via]], [64, t.due ? M.clock(t.due) : t.via === 'counter' ? 'CLOSING' : '-']]); if (t.id === M.S.sel) T.put(r, 76, 'OPEN', 'yR'); }, 'NO MESSAGES');
       },
       enter(v, c) { const o = opts(v, c)[0]; if (!o) return A.back(); M.S.sel = o[1].id; A.say('MESSAGE IS ON THE DESK'); },
     },
@@ -592,13 +635,13 @@
       bare: true,
       draw() {
         const S = M.S, l = (r, t, n, a) => { lead(r, 10, t, 34); T.put(r, 46, n, a || 'w'); }, best = Object.entries(S.best).filter(b => b[0] !== 'CHECKIN').sort((a, b) => a[1] - b[1])[0];
-        T.put(1, 2, 'SYS9900', 'b'); T.mid(1, 'YEAR ' + (S.years || 1) + ' COMPLETE', 'w'); T.mid(3, '52 WEEKS AT THE FRONT DESK', 'y');
+        T.put(1, 2, 'SYS9900', 'b'); T.mid(1, 'YEAR ' + (S.years || 1) + ' COMPLETE', 'w'); T.mid(3, (S.years || 1) * 52 + ' WEEKS AT THE FRONT DESK', 'y');
         l(6, 'Clerk', A.user); l(7, 'Job', M.rankAt(S.points || 0), 'yR'); l(8, 'Career points', S.points || 0); l(9, 'Weeks worked', S.worked || 0); l(10, 'Messages handled', S.total.toLocaleString()); l(11, 'Guest rating', S.rating.toFixed(1)); l(12, 'Cash on hand', usd(S.cash)); l(13, 'Resorts managed', Object.keys(S.resorts).join(' '));
         if (best) l(14, 'Fastest fix', best[1] + ' SECONDS, ' + ({ NOROOM: 'ROOM BLOCK', OVERBOOK: 'OVERBOOK', SPLIT: 'SPLIT STAY', WRONGWEEK: 'WRONG WEEK', OWNERBOOK: 'OWNER WEEK', BADRATE: 'WRONG RATE', BANK: 'BANKED WEEK', AGREE: 'RENTAL AGREEMENT', BONUS: 'BONUS TIME' }[best[0]] || best[0]));
-        T.put(17, 10, 'The board would like you to stay. Dale made you a card.', 'g'); T.put(18, 10, 'He spelled your initials wrong.', 'g');
-        T.put(23, 2, 'Enter', 'w', () => A.key('Enter')); T.put(23, 7, '=Start year ' + ((S.years || 1) + 1) + ' with everything you have built', 'b', () => A.key('Enter')); T.go(23, 2);
+        const end = (S.years || 1) >= M.YEARS; T.put(17, 10, end ? 'Ten years. 520 weeks. The company names a break room after you.' : 'The board would like you to stay. Dale made you a card.', 'g'); T.put(18, 10, end ? 'Dale cries. Then he books your party on the wrong week.' : 'He spelled your initials wrong.', 'g');
+        T.put(23, 2, 'Enter', 'w', () => A.key('Enter')); T.put(23, 7, end ? '=Sign off for the last time' : '=Start year ' + ((S.years || 1) + 1) + ' with everything you have built', 'b', () => A.key('Enter')); T.go(23, 2);
       },
-      enter() { M.S.years = (M.S.years || 1) + 1; morning('HAPPY ANNIVERSARY. YEAR ' + M.S.years + ' STARTS NOW'); },
+      enter() { if ((M.S.years || 1) >= M.YEARS) { A.hasSave = true; return A.swap('SIGN'); } M.S.years = (M.S.years || 1) + 1; morning('HAPPY ANNIVERSARY. YEAR ' + M.S.years + ' STARTS NOW'); },
     },
     MOVE: {
       bare: true,
@@ -684,7 +727,7 @@
   }
   function blockIt(c, u, f) { const x = M.res(R(), c.id), e = M.block(R(), x, +u); if (e) return A.err(e, f || 'unit'); A.back(); A.say(x.id + ' ' + x.last + ' BLOCKED IN ' + u + ' FOR ALL ' + x.n + ' NIGHTS'); }
   function doCheckIn(c, id, force) { const x = M.res(R(), id), e = M.checkIn(R(), x, force); if (e) { A.err(e); if (e.includes('F8')) c.arm = 'F8'; return false; } A.say(x.last + ' IS IN ' + x.rooms[0] + '. ENJOY THE STAY'); return true; }
-  function resRow(x, r, id) { T.field(id, r, 3, 1); row(r, [[7, x.id, 'y', () => A.run(() => open(x.id))], [14, x.rooms[0] || '-', 'w'], [20, cut(M.who(x), 22)], [44, x.type, hue[x.type]], [51, x.n], [55, M.status(x), M.status(x) === 'HERE' ? 'yR' : 'g']]); flagAt(r, 67, x); }
+  function resRow(x, r, id) { T.field(id, r, 3, 1); row(r, [[7, x.id, 'y', () => A.run(() => open(x.id))], [14, x.rooms[0] || '-', 'w'], [20, cut(M.who(x), 22)], [44, x.type === 'RNT' ? 'RENTAL' : D.REFER[x.type], hue[x.type]], [51, x.n], [55, x.code === 'EV' && x.st === 'RES' ? 'NO GUEST' : M.status(x), M.status(x) === 'HERE' ? 'yR' : 'g']]); flagAt(r, 67, x); }
   function resOpts(v, c, get = x => x) {
     const o = opts(v, c); if (!o.length) return A.back(); let n = 0; const r = R();
     for (const [k, y, f] of o) {
@@ -701,12 +744,14 @@
     if (c.owner) {
       const o = M.owner(R(), c.owner); if (k !== '1' && k !== '2') return A.err('USE 1 FOR THEIR WEEK OR 2 FOR BONUS TIME', f);
       if (k === '1' && !c.own) return A.err('THAT WEEK IS ALREADY USED. 2 IS BONUS TIME', f); if (k === '1' && c.n2 !== 7) return A.err('AN OWNER WEEK IS 7 NIGHTS. 2 IS BONUS TIME', f);
+      const no = k === '1' && M.cantUse(R(), o.weeks[c.wk], c.from); if (no) return A.err(no, f);
       const pre = { refer: 'OWNER', code: k === '1' ? 'RT' : 'BT', arr: fmt(c.from), n: c.n2, utype: c.type, conf: o.id, unit: u.u }; for (const q of ['last', 'first', 'addr', 'city', 'phone', 'email']) pre[q] = o[q];
       return A.go('BOOK', { type: 'OWN', owner: o.id, wk: c.wk, pre });
     }
-    if (k !== '1' && k !== '3') return A.err('USE 1 OR 3', f);
-    A.go('BOOK', { type: k === '1' ? 'RNT' : 'EXC', pre: { refer: k === '1' ? 'RENT' : '', code: k === '1' ? 'R1' : 'EX', arr: fmt(c.from), n: c.n2, utype: u.type, unit: u.u } });
+    if (k !== '1') return A.err('USE 1 TO BOOK', f);
+    A.go('BOOK', { type: 'RNT', pre: { refer: 'RENT', code: 'RR', arr: fmt(c.from), n: c.n2, utype: u.type, unit: u.u } });
   }
+  function inbound(c, x) { A.go('ENTRY', { id: x.id, pre: { co: x.type === 'OWN' ? '' : D.REFER[x.type], ...(c.mem || {}) } }); }
   function ownerLine(c) { const o = M.owner(R(), c.id); row(4, [[2, 'Acct', 't'], [7, o.id, 'y'], [14, M.who(o), 'w'], [44, o.city]]); return o; }
 
   // A tap on the chart names the stay without a trip to the host.

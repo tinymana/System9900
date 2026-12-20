@@ -27,6 +27,7 @@ function untangle(r, x) { // from the night of the split, the two units trade pl
   return M.whole(r, x);
 }
 function solve(t) {
+  if (t.no) { M.decline(t); return true; }
   const S = M.S, r = M.R(t.code), x = t.res && M.res(r, t.res[0]), o = t.acct && M.owner(r, t.acct);
   const put = (w, lo, hi) => { for (let a = lo; a <= hi; a++) { const u = M.freeUnits(r, w.utype, a, w.n, null, true)[0]; if (u) return !M.book(r, { ...w, lo: undefined, arr: a, unit: u.u, by: 'DESK' }).err; } return false; };
   switch (t.kind) {
@@ -34,13 +35,14 @@ function solve(t) {
     case 'CONFIRM': x.email = t.email; x.confirm = '2'; return true;
     case 'BONUS': return put({ ...t.want, owner: t.acct }, t.want.lo, t.want.hi);
     case 'RENTAL': case 'FLEX': return put(t.want, t.want.lo, t.want.hi);
-    case 'INBOUND': return t.list.every((g, i) => (t.ok && t.ok[i]) || put(g, g.arr, g.arr));
+    case 'INBOUND': for (const g of t.list) Object.assign(M.res(r, g.res), { code: 'EX', conf: g.conf, last: g.last, first: g.first, type: g.type }); return true;
+    case 'DEPOSIT': for (const g of t.list) M.res(r, g.res).code = 'EV'; return true;
+    case 'DEED': M.transfer(r, o, o.weeks[0], { ...t.nw }); return true;
     case 'NOROOM': case 'SPLIT': case 'OVERBOOK': { const l = t.res.map(i => M.res(r, i)); for (const y of l) if (!M.whole(r, y) && !fit(r, y) && M.split(y)) untangle(r, y); return l.every(y => M.whole(r, y)) || rearrange(r, l); }
     case 'WRONGWEEK': assert.equal(M.change(r, x, { ...x, arr: t.arr }), ''); return M.whole(r, x) || fit(r, x) || rearrange(r, [x]);
     case 'PAYMENT': return !M.pay(r, o, t.amt, 'VI');
     case 'ADDRESS': o.addr = t.addr; o.city = t.city; return true;
-    case 'OWNERBOOK': { const w = o.weeks.find(w => w.kind === 'FLOAT' && w.st === 'OPEN'), u = M.freeUnits(r, w.type, t.arr, 7, null, true)[0]; return !!u && !M.book(r, { type: 'OWN', last: o.last, first: o.first, owner: o.id, arr: t.arr, n: 7, utype: w.type, unit: u.u, by: 'DESK' }).err; }
-    case 'BANK': { const w = o.weeks.find(w => w.st === 'OPEN' && !w.agree); w.st = 'BANKED'; w.co = t.co; return true; }
+    case 'OWNERBOOK': { const w = o.weeks.find(w => w.kind === 'FLOAT' && w.st === 'OPEN' && !M.cantUse(r, w, t.arr)), u = M.freeUnits(r, w.type, t.arr, 7, null, true)[0]; return !!u && !M.book(r, { type: 'OWN', code: 'RT', last: o.last, first: o.first, owner: o.id, arr: t.arr, n: 7, utype: w.type, unit: u.u, by: 'DESK' }).err; }
     case 'AGREE': o.weeks.find(w => w.st === 'OPEN').agree = true; return true;
     case 'NOTE': o.notes.push(t.word); return true;
     case 'CANCEL': return !M.cancel(r, x);
@@ -62,7 +64,7 @@ for (let g = 1; g <= games; g++) {
     per.push(S.total - n0);
     const want = D.UPGRADES.find(u => !S.own.includes(u.id) && S.cash > u.cost + 1500); if (want) M.buy(want.id);
     for (const c in S.resorts) { occ += S.resorts[c].res.filter(x => x.st === 'INH').length / S.resorts[c].units.length; nn++; }
-    const rep = M.audit(); assert(Number.isFinite(rep.cash)); JSON.parse(JSON.stringify(S));
+    const rep = M.audit(); assert(Number.isFinite(rep.cash)); assert(S.today.done === 0 && S.today.rent <= 0 && S.lastRep === rep, 'each day starts clean'); JSON.parse(JSON.stringify(S));
   }
   cash.push(M.S.cash + M.S.own.reduce((s, i) => s + D.UPGRADES.find(u => u.id === i).cost, 0)); rating.push(M.S.rating);
 }

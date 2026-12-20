@@ -43,15 +43,16 @@
     if (style === 0) { p(hair, 4, 2, 8, 2); p(hair, 3, 3, 1, 4); p(hair, 12, 3, 1, 4); } else if (style === 1) { p(hair, 3, 2, 10, 3); p(hair, 2, 4, 2, 8); p(hair, 12, 4, 2, 8); } else if (style === 2) { p(hair, 3, 6, 1, 3); p(hair, 12, 6, 1, 3); } else if (style === 3) { p(hair, 3, 1, 10, 4); p(hair, 2, 2, 2, 5); p(hair, 12, 2, 2, 5); p(hair, 5, 0, 6, 1); } else { p(shirt, 3, 2, 10, 2); p(shirt, 2, 4, 12, 1); }
     p('#20180f', 5, 7, 1, 1); p('#20180f', 10, 7, 1, 1); if (n(3) === 0) { p('#20180f', 4, 6, 3, 1); p('#20180f', 9, 6, 3, 1); p('#20180f', 7, 7, 2, 1); } if (n(4) === 0 && style !== 1) p(hair, 5, 9, 6, 1); p('#8c3b2c', 6, 10, 4, 1);
   }
-  const nice = t => t.via === 'fax' ? D.REFER[t.co] + ' inbounds' : t.via === 'note' ? 'Note from ' + (t.by ? 'Hank' : 'Dale') : M.nm(t.who);
+  const nice = t => t.via === 'fax' ? D.REFER[t.co] + (t.kind === 'DEPOSIT' ? ' deposit report' : ' inbounds') : t.title ? t.title : t.via === 'note' ? 'Note from Dale' : M.nm(t.who);
   const mmss = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
   const multi = () => M.S && Object.keys(M.S.resorts).length > 1;
 
   function card(t, end) {
     const at = multi() ? `<span>at ${t.code}, ${M.clock(t.at)}</span>` : `<span>${M.clock(t.at)}</span>`, huh = !end && t.why && t.why !== '?' ? `<p class="huh">${esc(t.why)}</p>` : '';
     const tail = end ? `<p class="time">${t.ok ? esc(end) + '<br>' + (t.secs < 3600 ? mmss(t.secs) : '') + (t.record ? ', your fastest yet' : '') + (t.neat ? '<br>Complete file, +$15' : '') : esc(end)}</p><div class="stamp ${t.ok ? '' : 'lost'}">${t.ok ? 'DONE' : t.full ? 'FULL' : 'LOST'}</div>` : '';
-    if (t.via === 'fax') return `<div class="slip fax"><h2><span>${D.REFER[t.co]} INBOUND TO ${t.code}</span><span>${M.fmt(M.S.day)}</span></h2>${t.list.map((g, i) => `<dl class="${t.ok === true || (t.ok && t.ok[i]) ? 'ok' : ''}"><dt>START</dt><dd>${M.fmt(g.arr)}</dd><dt>NIGHTS</dt><dd>${g.n}</dd><dt>TYPE</dt><dd>${g.utype}</dd><dt>CONF</dt><dd>${g.conf}</dd><dt>LAST</dt><dd>${g.last}</dd><dt>FIRST</dt><dd>${g.first}</dd></dl>`).join('')}${huh}${tail}</div>`;
-    if (t.via === 'note') return `<div class="slip note"><p class="msg">${esc(t.text)}</p><p class="sig">${t.by ? esc(t.by) : D.DALE[t.id % D.DALE.length]}${multi() ? ' (' + t.code + ')' : ''}</p>${huh}${tail}</div>`;
+    if (t.via === 'fax') { const dep = t.kind === 'DEPOSIT', dl = o => Object.entries(o).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
+      return `<div class="slip fax"><h2><span>${D.REFER[t.co]} ${dep ? 'DEPOSIT REPORT' : 'INBOUND GUESTS'} ${t.code}</span><span>${M.fmt(M.S.day)}</span></h2><p class="faxp">${dep ? 'These owners gave us their week. No guest yet.' : 'These weeks now have a guest.'}</p>${t.list.map((g, i) => `<dl class="${t.ok === true || (t.ok && t.ok[i]) ? 'ok' : ''}">${dl(dep ? { OWNER: g.last, ACCT: g.acct, START: M.fmt(g.arr), NIGHTS: g.n, TYPE: g.utype } : { START: M.fmt(g.arr), NIGHTS: g.n, TYPE: g.utype, 'FROM ACCT': g.acct, CONF: g.conf, LAST: g.last, FIRST: g.first, PHONE: g.phone })}</dl>`).join('')}${huh}${tail}</div>`; }
+    if (t.via === 'note') return `<div class="slip note"><p class="msg">${esc(t.text)}</p><p class="sig">${t.title && !t.by ? '' : t.by ? esc(t.by) : D.DALE[t.id % D.DALE.length]}${multi() ? ' (' + t.code + ')' : ''}</p>${huh}${tail}</div>`;
     return `<div class="slip ${t.via}">${t.via === 'phone' ? '<h2>Telephone message</h2>' : ''}<div class="who"><canvas data-n="${esc(t.who.last + t.who.first)}"></canvas><div><b>${esc(t.who.last)}, ${esc(t.who.first)}</b>${at}</div></div><p class="msg">${esc(t.text)}</p>${t.d ? `<p class="info">${esc(t.d.addr)}<br>${esc(t.d.city)}<br>${esc(t.d.phone)}${t.d.email ? '<br>' + esc(t.d.email) : ''}<br>${t.d.ct} ending ${t.d.c4}, exp ${t.d.cx}</p>` : ''}${huh}${tail}</div>`;
   }
   function render() {
@@ -61,7 +62,7 @@
     L.innerHTML = S.tickets.map(t => `<button type="button" data-id="${t.id}" aria-current="${t.id === S.sel && !showDone}" class="${seen.has(t.id) || t.id === S.sel ? '' : 'new'} ${t.due && t.due - S.min < 45 ? 'hot' : ''}"><i></i><b>${esc(nice(t))}</b><small>${t.due ? (t.due - S.min < 45 ? 'losing patience' : 'on hold') : t.via === 'counter' ? 'at the counter' : t.via === 'fax' ? 'fax' : 'desk'}</small></button>`).join('') || '<p>No one is waiting. F9 runs the clock to the next call.</p>';
     const t = S.tickets.find(t => t.id === S.sel);
     if (showDone) box.innerHTML = card(showDone.t, showDone.text);
-    else if (t) { seen.add(t.id); const open = !S.best[t.kind]; box.innerHTML = card(t) + `<details class="how" ${open ? 'open' : ''}><summary>How to do this</summary><ol>${D.HOW[t.kind].map(x => `<li>${esc(x)}</li>`).join('')}</ol></details>` + (M.CANSAYNO.includes(t.kind) ? `<button type="button" class="no">${t.via === 'note' ? 'Say it can\'t be done' : 'Tell them we are full'}</button>` : ''); }
+    else if (t) { seen.add(t.id); const open = !S.best[t.kind]; box.innerHTML = card(t) + `<details class="how" ${open ? 'open' : ''}><summary>How to do this</summary><ol>${D.HOW[t.kind].map(x => `<li>${esc(x)}</li>`).join('')}</ol></details>` + (M.CANSAYNO.includes(t.kind) ? `<button type="button" class="no">${t.via === 'note' ? 'Say it can\'t be done' : 'Tell them no'}</button>` : ''); }
     else { const ex = M.exceptions(M.R()).length; box.innerHTML = `<div class="slip memo"><h2>${S.min >= M.CLOSE ? 'The desk is closed' : 'All caught up'}</h2><p class="msg">${S.min >= M.CLOSE ? 'Menu 15 runs the night audit and starts tomorrow.' : 'F9 runs the clock to the next call.'}</p>${ex ? `<p class="msg">Menu 9 still lists ${ex} ${ex > 1 ? 'exceptions' : 'exception'} at ${S.cur}.</p>` : ''}</div>`; }
     box.querySelectorAll('canvas').forEach(c => face(c, c.dataset.n));
   }
@@ -158,6 +159,6 @@
 
   soundLabel();
   A.hasSave = !!A.saved(); if (A.hasSave) A.user = A.saved().user || 'DESK';
-  T.mount($('#term')); A.draw(); T.focus(); T.paint(); setPad(pref.get('pad', coarse ? 'on' : 'off') === 'on'); machine(); fit(); render();
+  T.mount($('#term')); A.draw(); setPad(pref.get('pad', coarse ? 'on' : 'off') === 'on'); machine(); fit(); render();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
 })(globalThis);

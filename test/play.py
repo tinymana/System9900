@@ -1,4 +1,4 @@
-"""Plays whole days by typing on the real screens.  python3 test/play.py [days]"""
+"""Plays whole days by typing on the real screens.  python3 test/play.py [days] [rich]"""
 import sys, pathlib
 from playwright.sync_api import sync_playwright
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -31,28 +31,34 @@ async (days) => {
   function solve(t) {
     const S = M.S; if (S.cur !== t.code) { key('Escape'); type(t.code); key('F3'); }
     const r = M.R(t.code), x = t.res && M.res(r, t.res[0]), o = t.acct && M.owner(r, t.acct);
+    if (t.no) { // against the rules: look it up, try it, then tell them no
+      cmd('13 ' + t.acct); look(); type('A'); key('Enter'); look(); put({ from: d6(t.arr), n: t.kind === 'BONUS' ? 3 : 7 }); key('Enter'); look();
+      if (A.c.items.length) { to('o0'); type(t.kind === 'BONUS' ? '2' : '1'); key('Enter'); look(); if (A.scr === 'BOOK') { put(me); key('Enter'); look(); } if (!/OWNER|AHEAD/.test(A.msg && A.msg[0])) bad.push('rule did not stop it: ' + t.no + ' / ' + (A.msg && A.msg[0])); }
+      M.decline(t); APP.onHost(); return true;
+    }
     if (t.want) {
       let a = t.want.lo, u; for (; a <= t.want.hi && !(u = best(r, null, t.want.utype, a, t.want.n)); a++); if (!u) return false;
       const w = t.want, d = t.d || {}, who = { last: w.last, first: w.first, addr: d.addr, city: d.city, phone: d.phone, email: d.email, ct: d.ct, c4: d.c4, cx: d.cx };
       if (t.acct) { // bonus time, from the owner's record
-        cmd('13 ' + t.acct); look(); type('A'); key('Enter'); look(); put({ from: d6(a), n: w.n }); key('Enter'); look(); const i = A.c.items.findIndex(q => q.u === u.u); if (i < 0) { cmd('2'); put({ ...me, refer: 'OWNER', arr: d6(a), n: w.n, code: 'BT', utype: w.utype, conf: t.acct }); key('Enter'); look(); put({ unit: u.u }); key('Enter'); return true; }
+        cmd('13 ' + t.acct); look(); type('A'); key('Enter'); look(); put({ from: d6(a), n: w.n }); key('Enter'); look(); const i = A.c.items.findIndex(q => q.u === u.u); if (i < 0) { cmd('2'); put({ ...me, refer: 'OWNER', arr: d6(a), n: w.n, code: 'BT', utype: w.utype, conf: t.acct }); key('Enter'); look(); if (T.fields.some(f => f.id === 'unit')) put({ unit: u.u }); key('Enter'); return true; }
         to('o' + i); type('2'); key('Enter'); look(); put(me); key('Enter'); look(); if (A.scr === 'BOOK') { key('Enter'); look(); } return true;
       }
       if (u.type === w.utype && w.code !== 'VT') { cmd('5'); put({ from: d6(a), n: w.n, type: w.utype }); key('Enter'); look(); const i = A.c.items.findIndex(q => q.u === u.u); to('o' + i); type('1'); key('Enter'); look(); put({ ...me, code: w.code, ...who }); key('Enter'); look(); if (A.c.pre && A.c.pre.last) key('Enter'); }
-      else { cmd('2'); put({ ...me, refer: w.type === 'OWN' ? 'OWNER' : 'RENT', arr: d6(a), n: w.n, code: w.code, utype: w.utype, ...who }); key('Enter'); look(); if (M.S.today.trips % 2) put({ unit: u.u }); key('Enter'); }
+      else { cmd('2'); put({ ...me, refer: w.type === 'OWN' ? 'OWNER' : 'RENT', arr: d6(a), n: w.n, code: w.code, utype: w.utype, ...who }); key('Enter'); look(); if (M.S.today.trips % 2 && T.fields.some(f => f.id === 'unit')) put({ unit: u.u }); key('Enter'); }
       look(); return true;
     }
-    if (t.list) { cmd('3'); let first = true; t.list.forEach((g, i) => { if (t.ok && t.ok[i]) return; const u = best(r, null, g.utype, g.arr, g.n); if (!u) return; put({ ...(first ? { ...me, refer: DATA.REFER[g.type] } : {}), arr: d6(g.arr), n: g.n, utype: g.utype, conf: g.conf, last: g.last, first: g.first }); first = false; key('Enter'); look(); key('Enter'); look(); }); return true; }
+    if (t.kind === 'DEPOSIT') { t.list.forEach((g, i) => { if (t.ok && t.ok[i]) return; cmd('13 ' + g.acct); look(); type('O'); key('Enter'); look(); type(g.res); key('Enter'); look(); type('1'); key('Enter'); put({ ...me, code: 'EV' }); key('Enter'); look(); }); return true; }
+    if (t.kind === 'INBOUND') { cmd('3'); look(); let first = true; t.list.forEach((g, i) => { if (t.ok && t.ok[i]) return; const k = A.c.items.slice(A.c.top, A.c.top + A.c.rows).findIndex(q => q.id === g.res); if (k >= 0 && i % 2) { to('o' + k); type('1'); } else put({ id: g.res }); key('Enter'); look(); put({ ...(first ? me : {}), co: DATA.REFER[g.type], conf: g.conf, last: g.last, first: g.first, phone: g.phone }); first = false; key('Enter'); look(); if (A.scr !== 'INB') bad.push('inbound: ' + (A.msg && A.msg[0])); }); return true; }
+    if (t.kind === 'DEED') { cmd('13 ' + t.acct); look(); type('D'); key('Enter'); look(); const n = t.nw; put({ ...me, last: n.last, first: n.first, addr: n.addr, city: n.city, phone: n.phone, email: n.email }); key('Enter'); look(); cmd('13'); key('F2'); put({ q: o.last }); key('Enter'); look(); cmd('13 ' + t.acct); look(); type('N'); key('Enter'); look(); return true; }
     if (t.kind === 'BADRATE') { cmd('1 ' + x.id); type('1'); key('Enter'); look(); put({ ...me, rate: t.rate.toFixed(2) }); key('Enter'); look(); return true; }
     if (t.kind === 'CONFIRM') { cmd('1 ' + x.id); type('2'); key('Enter'); look(); put({ email: t.email }); key('Enter'); type('3'); key('Enter'); look(); put({ cfm: '2' }); key('Enter'); look(); type('4'); key('Enter'); look(); type('EMAILED'); key('Enter'); look(); return true; }
     if (['NOROOM', 'SPLIT', 'OVERBOOK'].includes(t.kind)) { for (const i of t.res) { const y = M.res(r, i); if (M.whole(r, y)) continue; const u = best(r, y, y.utype, y.arr, y.n); if (u) blockBy(y, u.u); else if (M.split(y)) untangle(r, y); } return true; }
     if (t.kind === 'WRONGWEEK') { cmd('1 ' + x.id); type('1'); key('Enter'); look(); put({ ...me, arr: d6(t.arr) }); key('Enter'); look(); if (!M.whole(r, x)) { const u = best(r, x, x.utype, x.arr, x.n); if (u) { key('F7'); type(u.u); key('Enter'); } } return true; }
     const wk = f => { cmd('13 ' + o.id); look(); const i = o.weeks.findIndex(f); for (let k = 0; k < i; k++) tab(); };
     if (t.kind === 'PAYMENT') { wk(() => 1); type('P'); key('Enter'); look(); type(t.amt); tab(); type('CK'); key('Enter'); }
-    if (t.kind === 'ADDRESS') { wk(() => 1); key('F2'); look(); type(t.addr); tab(); type(t.city); key('Enter'); }
-    if (t.kind === 'OWNERBOOK') { const w = o.weeks.find(w => w.kind === 'FLOAT' && w.st === 'OPEN' && !w.agree); if (!w || !best(r, null, w.type, t.arr, 7)) return false; wk(q => q === w); type('A'); key('Enter'); put({ from: d6(t.arr), n: 7 }); key('Enter'); look(); if (!A.c.items.length) { cmd('2'); put({ ...me, refer: 'OWNER', arr: d6(t.arr), n: 7, code: 'RT', utype: w.type, conf: o.id }); key('Enter'); look(); key('Enter'); look(); return true; } to('o0'); type('1'); key('Enter'); look(); put(me); key('Enter'); look(); if (A.scr === 'BOOK') key('Enter'); }
-    if (t.kind === 'BANK') { wk(w => w.st === 'OPEN' && !w.agree); type('B'); key('Enter'); look(); type(t.co); key('Enter'); }
-    if (t.kind === 'AGREE') { wk(w => w.st === 'OPEN' && !w.agree); type('R'); key('Enter'); look(); type('Y'); key('Enter'); }
+    if (t.kind === 'ADDRESS') { wk(() => 1); key('F6'); look(); put({ addr: t.addr, city: t.city }); key('Enter'); }
+    if (t.kind === 'OWNERBOOK') { const w = o.weeks.find(w => w.kind === 'FLOAT' && w.st === 'OPEN' && !w.agree && !M.cantUse(r, w, t.arr)); if (!w || !best(r, null, w.type, t.arr, 7)) return false; wk(q => q === w); type('A'); key('Enter'); put({ from: d6(t.arr), n: 7 }); key('Enter'); look(); if (!A.c.items.length) { cmd('2'); put({ ...me, refer: 'OWNER', arr: d6(t.arr), n: 7, code: 'RT', utype: w.type, conf: o.id }); key('Enter'); look(); key('Enter'); look(); return true; } to('o0'); type('1'); key('Enter'); look(); put(me); key('Enter'); look(); if (A.scr === 'BOOK') key('Enter'); }
+    if (t.kind === 'AGREE') { wk(w => w.st === 'OPEN' && !w.agree); type('R'); key('Enter'); look(); }
     if (t.kind === 'NOTE') { wk(() => 1); type('N'); key('Enter'); look(); key('F1'); look(); put({ ...me, note: 'guest says ' + t.word }); key('Enter'); look(); key('F4'); type('O'); key('Enter'); look(); const h = M.bookings(r, o.id); if (h.length) { type(h[h.length - 1].id); key('Enter'); look(); if (A.scr !== 'RES' || A.c.id !== h[h.length - 1].id) bad.push('history did not open ' + h[h.length - 1].id); } }
     if (t.kind === 'CANCEL') { cmd('1 ' + x.id); type('10'); key('Enter'); look(); type('10'); key('Enter'); look(); }
     if (t.kind === 'REPAIR') { for (let d = t.from2; d < t.from2 + t.n; d++) for (const y of M.inUnit(r, t.unit, d)) { const u = M.freeUnits(r, y.utype, y.arr, y.n, y, true).find(u => u.u !== t.unit); if (u) blockBy(y, u.u); } cmd('6'); type(t.unit); if (String(t.unit).length < 3) tab(); type(d6(t.from2)); type(t.n); tab(); type('REPAIR'); key('Enter'); look(); }
@@ -84,6 +90,7 @@ with sync_playwright() as p:
     g.goto((ROOT / 'index.html').as_uri()); g.wait_for_timeout(400)
     g.evaluate("localStorage.setItem('system9900.sound','off')"); g.reload(); g.wait_for_timeout(400)
     g.keyboard.type('ROB123'); g.keyboard.press('Enter')
+    if len(sys.argv) > 2: g.evaluate('SIM.S.cash = 60000')  # any second argument: start rich, so all three resorts open early
     r = g.evaluate(CLERK, days)
     for k, v in r['log'].items(): print(f"{k:10} seen {v['seen']:3}  done {v['done']:3}  truly full {v.get('full', 0):3}  trips each {v['trips'] / max(1, v['seen']):.1f}")
     print('not solved:', len(r['lost'])); print('\n'.join(r['lost'][:12])); print('junk on screen:', r['bad'][:5]); print('script errors:', errs[:5])
