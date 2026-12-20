@@ -30,7 +30,22 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:22px;max-width:1
 @keyframes blink{50%{opacity:.12}}
 #term .oia{display:flex;gap:calc(var(--cw)*5);border-top:1px solid var(--b);color:var(--b);height:calc(var(--lh)*1.1);margin-top:2px;padding-top:1px;white-space:pre}
 #term .oia b{font-weight:400;color:var(--w)}#term .oia span:nth-child(4){margin-left:auto}
-.blue{--glass:#143a86;--g:#7cf07a;--w:#fff;--t:#d8e6ff;--y:#ffe86b;--p:#ffb3e0;--r:#ff9a8c;--b:#a9c6ff}
+.midbg #term .cur{mix-blend-mode:normal;opacity:.65}
+#colors{color-scheme:light;margin:auto 20px 20px auto;width:min(340px,calc(100vw - 20px));max-height:calc(100dvh - 20px);border:0;border-radius:10px;background:var(--putty);color:var(--ink);padding:16px;box-shadow:0 0 0 1px #9c947f,0 10px 34px #0009;font:500 16px/1.4 var(--ui)}
+#colors::backdrop{background:none}
+#colors h2{margin:0 0 12px;font:700 20px/1.1 var(--ui)}
+#colors .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#colors .two label{display:grid;gap:5px;font-weight:700}
+#colors input[type=color]{width:100%;height:56px;padding:3px;border:0;border-radius:5px;background:#fff;box-shadow:0 0 0 1px #9c947f;cursor:pointer}
+#colors .tick{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:6px;cursor:pointer}
+#colors .tick input{width:20px;height:20px;accent-color:#17595f;margin:0}
+#cWarn{margin:0;color:#96200f;font-weight:700}#cWarn:not(:empty){margin-bottom:8px}
+#presets{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+#presets button{min-height:44px;border-radius:5px;padding:0 10px;text-align:left;font:16px/1 var(--mono);box-shadow:0 0 0 1px #9c947f}
+#presets button[aria-pressed=true]{box-shadow:0 0 0 2px var(--putty),0 0 0 5px var(--coral)}
+#colors :focus-visible{outline:3px solid #17595f;outline-offset:2px}
+#cClose{width:100%;min-height:44px;margin-top:14px;border-radius:5px;background:#17595f;color:#fff;font-weight:700}
+@media(max-width:1020px){#colors{margin:auto auto 8px;padding:12px}#colors input[type=color]{height:44px}#colors h2{margin-bottom:8px}}
 .chin{display:flex;align-items:center;gap:8px;color:var(--ink);padding:14px 2px 16px;flex-wrap:wrap}
 .chin strong{font-size:18px;margin-right:2px}
 .led{width:9px;height:9px;border-radius:2px;background:#3ac95b;box-shadow:0 0 6px #3ac95b;margin-right:auto}

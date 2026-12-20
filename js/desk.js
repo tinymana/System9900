@@ -95,7 +95,7 @@
   // ---- keys --------------------------------------------------------------
   T.onKey = k => A.key(k);
   addEventListener('keydown', e => {
-    if (e.ctrlKey || e.metaKey || e.altKey || e.key === 'F11') return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.key === 'F11' || $('#colors').open) return;
     if (e.target.closest && e.target.closest('button,summary') && (e.key === 'Enter' || e.key === ' ' || e.key === 'Tab')) return;
     const k = e.code === 'NumpadAdd' ? 'FieldExit' : e.key;
     if (T.key(k, e.shiftKey)) e.preventDefault();
@@ -115,12 +115,35 @@
   function place() { (document.body.classList.contains('keys') && slim() ? $('.desk') : $('.crt')).append($('.chin')); }
   $('#bKeys').onclick = e => { const on = $('#pad').hidden; setPad(on); pref.set('pad', on ? 'on' : 'off'); e.currentTarget.blur(); };
   $('#bZoom').onclick = e => { zoom = !zoom; $('.tube').classList.toggle('zoom', zoom); e.currentTarget.textContent = zoom ? 'Fit' : 'Zoom'; fit(); e.currentTarget.blur(); };
-  function color(c) { document.body.classList.toggle('blue', c === 'blue'); $('#bColor').textContent = 'Screen: ' + c; }
-  $('#bColor').onclick = e => { const c = document.body.classList.contains('blue') ? 'green' : 'blue'; color(c); pref.set('color', c); e.currentTarget.blur(); };
+  // Display colors: any background, any font color. The other colors shift until they read on that background.
+  const PRE = [['Green screen', '#060a08', '#3fe06a'], ['Blue', '#143a86', '#7cf07a'], ['Amber', '#140b02', '#ffb52e', 1], ['White on blue', '#0a2a9c', '#ffffff', 1], ['Black on white', '#ffffff', '#111111'], ['Gray', '#c3c3bd', '#101a4c'], ['Plum', '#3a1740', '#ffd1f2'], ['Beach', '#0c5a5e', '#ffe9b8']];
+  const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), hex = a => '#' + a.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+  const lum = h => { const a = rgb(h).map(v => (v /= 255) <= .04045 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4)); return a[0] * .2126 + a[1] * .7152 + a[2] * .0722; };
+  const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+  function readable(c, bg) { const to = contrast('#ffffff', bg) > contrast('#000000', bg) ? 255 : 0; for (let k = 0; k <= 1; k += .05) { const h = hex(rgb(c).map(v => v + (to - v) * k)); if (contrast(h, bg) >= 4.5) return h; } return to ? '#ffffff' : '#000000'; }
+  let look = { bg: PRE[0][1], fg: PRE[0][2], one: false };
+  function color(n) {
+    look = n; const st = document.body.style, base = { w: contrast('#ffffff', n.bg) > 4.5 ? '#f3f6ef' : '#1c1c1c', t: '#62dfe2', y: '#f4e15c', p: '#ff9bd4', b: '#86a9ff' };
+    st.setProperty('--glass', n.bg); st.setProperty('--g', n.fg); st.setProperty('--r', readable('#ff6152', n.bg));
+    for (const k in base) st.setProperty('--' + k, n.one ? n.fg : readable(base[k], n.bg));
+    document.body.classList.toggle('midbg', rgb(n.bg).every(v => v > 85 && v < 170)); // where an inverted cursor would vanish
+    $('#cBg').value = n.bg; $('#cFg').value = n.fg; $('#cOne').checked = !!n.one;
+    $('#cWarn').textContent = contrast(n.bg, n.fg) < 2.5 ? 'These two are close. The text will be hard to read.' : '';
+    document.querySelectorAll('#presets button').forEach((b, i) => b.setAttribute('aria-pressed', PRE[i][1] === n.bg && PRE[i][2] === n.fg && !!PRE[i][3] === !!n.one));
+  }
+  const pickColor = n => { color(n); pref.set('colors', JSON.stringify(n)); };
+  $('#presets').innerHTML = PRE.map(([n, bg, fg]) => `<button type="button" style="background:${bg};color:${fg}">${n}</button>`).join('');
+  $('#presets').onclick = e => { const b = e.target.closest('button'); if (!b) return; const p = PRE[[...b.parentNode.children].indexOf(b)]; pickColor({ bg: p[1], fg: p[2], one: !!p[3] }); };
+  for (const id of ['#cBg', '#cFg', '#cOne']) $(id).addEventListener('input', () => pickColor({ bg: $('#cBg').value, fg: $('#cFg').value, one: $('#cOne').checked }));
+  $('#bColor').onclick = e => { e.currentTarget.blur(); $('#colors').showModal(); };
+  $('#cClose').onclick = () => $('#colors').close();
+  $('#colors').addEventListener('click', e => { if (e.target.id === 'colors') e.target.close(); });
+  $('#colors').addEventListener('close', () => { if (document.activeElement) document.activeElement.blur(); });
+  function savedLook() { try { const c = JSON.parse(pref.get('colors', '')); if (/^#[0-9a-f]{6}$/i.test(c.bg) && /^#[0-9a-f]{6}$/i.test(c.fg)) return c; } catch (e) { /* none saved */ } const p = PRE[pref.get('color', 'green') === 'blue' ? 1 : 0]; return { bg: p[1], fg: p[2], one: false }; }
   $('#bSound').onclick = e => { mode = { on: 'surf', surf: 'off', off: 'on' }[mode]; pref.set('sound', mode); soundLabel(); sea(); play('enter'); e.currentTarget.blur(); };
   addEventListener('pointerdown', () => { if (mode === 'surf' && !surf) sea(); }, { once: true });
 
-  color(pref.get('color', 'green')); soundLabel();
+  color(savedLook()); soundLabel();
   A.hasSave = !!A.saved(); if (A.hasSave) A.user = A.saved().user || 'DESK';
   T.mount($('#term')); A.draw(); T.focus(); T.paint(); setPad(pref.get('pad', coarse ? 'on' : 'off') === 'on'); fit(); render();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);

@@ -34,6 +34,10 @@ Inside a reservation, the small menu at the bottom has `7` for Block/Unblock. Ty
 
 Everything can also be clicked or tapped, and there is an on-screen keyboard for phones.
 
+## Colors
+
+The Colors button under the screen sets any background and any font color, or picks one of eight ready-made looks. Your choice is remembered.
+
 ## Files
 
 | File | What is in it |

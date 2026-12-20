@@ -15,7 +15,7 @@
       <strong>System 9900</strong><i class="led"></i>
       <button id="bZoom" type="button">Zoom</button>
       <button id="bKeys" type="button" aria-pressed="false">Keys</button>
-      <button id="bColor" type="button">Screen: green</button>
+      <button id="bColor" type="button">Colors</button>
       <button id="bSound" type="button">Sound: on</button>
     </div>
   </section>
@@ -25,6 +25,17 @@
   </section>
   <section id="pad" aria-label="On-screen keyboard" hidden></section>
 </main>
+<dialog id="colors" aria-labelledby="colTitle">
+  <h2 id="colTitle">Display colors</h2>
+  <div class="two">
+    <label for="cBg">Background<input id="cBg" type="color" value="#060a08"></label>
+    <label for="cFg">Font<input id="cFg" type="color" value="#3fe06a"></label>
+  </div>
+  <label class="tick" for="cOne"><input id="cOne" type="checkbox"> Use the font color for everything</label>
+  <p id="cWarn" role="status"></p>
+  <div id="presets"></div>
+  <button id="cClose" type="button">Done</button>
+</dialog>
 <p id="live" class="sr" role="status"></p>
 <script src="js/data.js"></script>
 <script src="js/sim.js"></script>
