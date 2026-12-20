@@ -12,6 +12,7 @@ Or open `index.html` in a browser. There is nothing to install or build.
 - Unblock and block rooms so a split week ends up in one unit for the whole stay
 - Move one of two guests sold the same unit, fix the wrong week, find a room for the stay Dale forgot to block
 - Look up owners, take maintenance fees, file rental agreements, record deed transfers, add notes
+- Hire staff once you make Senior Clerk (menu 16), put them on the desk, the phones or nights, and live with their mistakes
 - Check guests in and out, run the night audit, improve the property, take on two more resorts
 
 The clock only moves when you press Enter or a function key. The game saves in your browser after every key.

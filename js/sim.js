@@ -198,7 +198,7 @@
   function makeResort(code) {
     const d = D.RESORTS[code], r = { code, name: d.name, units: [], res: [], past: [], owners: [], rates: { ...D.MARKET }, hk: 1, work: 0, log: [] };
     r.units = d.units.split(' ').map((s, i) => { const m = s.match(/^(\d+):?(ST|1B|2B)$/); return { u: +m[1], type: m[2], view: d.views[i % d.views.length], st: 'CLEAN', first: false, ooo: [], gen: S.day - int(2, 6) }; });
-    S.resorts[code] = r;
+    S.resorts[code] = r; if (S.crew) nightHire(code, code === 'PDC');
     extend(r, S.day + 32);
     for (let i = 0; i < 12; i++) newOwner(r, pick(D.TYPES.filter(t => r.units.some(u => u.type === t))), 0).keep = true;
     for (let i = 0; i < 6; i++) { // people who sold, and whose records are still here
@@ -311,10 +311,12 @@
   const PCDAY = 7, pcDue = () => S.pc !== true && (S.day >= PCDAY || S.own.includes('PC'));
   function moveToPc() { S.pc = true; if (!S.own.includes('PC')) S.own.push('PC'); }
   function buy(id) {
-    const u = D.UPGRADES.find(x => x.id === id);
+    const u = D.UPGRADES.find(x => x.id === id), dale = S.crew && S.crew.find(c => c.init === 'DAL');
+    if (id === 'DALE' && !dale && !S.own.includes(id)) return 'DALE DOES NOT WORK HERE ANYMORE';
     if (S.own.includes(id)) return 'ALREADY DONE';
     if (S.cash < u.cost) return 'COSTS ' + usd(u.cost) + '. CASH ON HAND IS ' + usd(S.cash);
     S.cash -= u.cost; S.own.push(id); S.today.spent += u.cost;
+    if (id === 'DALE') { dale.care = Math.max(dale.care, .75); dale.wage = wageOf(dale); }
     if (id === 'BEDS') rate(4);
     if (id === 'POOL') rate(5);
     if (id === 'BLDG') { const r = S.resorts.PDC; for (const n of [206, 207]) r.units.push({ u: n, type: '1B', view: 'OCEAN', st: 'CLEAN', first: false, ooo: [], gen: S.day + 3 }); r.units.sort((a, b) => a.u - b.u); extend(r, S.day + 32); }
@@ -540,6 +542,7 @@
     if (kind === 'NOTE') t.had = owner(r, t.acct).notes.length;
     t.who = { last: t.who.last, first: t.who.first };
     Object.assign(t, { id: S.nextTicket++, code, kind, from, at: S.min, real: Date.now(), why: '?', due: t.via === 'phone' ? S.min + int(130, 190) : 0 });
+    if (t.via === 'note' && !t.by && !t.title) { const n = nightClerk(code); if (!n || n.init !== 'DAL') t.sig = n ? cap(n.first) : 'The night audit'; }
     S.tickets.push(t);
     ev(t.via, t);
     return t;
@@ -556,8 +559,9 @@
       if (!w) close(t, true);
     }
   }
-  function close(t, ok) {
+  function close(t, ok, c) {
     S.tickets = S.tickets.filter(x => x !== t);
+    if (c) { S.today.crew++; if (ok) { S.total++; rate(.3); earn('bonus', 10); } else { S.today.lost++; rate(t.kind === 'CHECKIN' ? -3 : -1.5); } ev('crew', t, c.init + (ok ? ' handled ' : ' lost ') + label(t) + '.'); return; }
     if (ok) {
       const secs = Math.max(1, Math.round((Date.now() - t.real) / 1000)), b = S.best[t.kind];
       t.secs = secs; t.record = t.kind !== 'CHECKIN' && b && secs < b; if (!b || secs < b) S.best[t.kind] = secs;
@@ -570,17 +574,108 @@
 
   // Telling a caller no. It costs nothing when there really is nothing open.
   const CANSAYNO = ['RENTAL', 'FLEX', 'OWNERBOOK', 'WRONGWEEK', 'NOROOM', 'OVERBOOK', 'REPAIR', 'BONUS'];
-  function decline(t) {
+  function decline(t, c) {
     const r = R(t.code), any = (type, arr, n, x) => freeUnits(r, type, arr, n, x, true).length > 0; let had;
-    if (t.no) { close(t, true); S.events[S.events.length - 1].text = 'Right call. ' + t.no; return; }
+    if (t.no) { close(t, true, c); S.events[S.events.length - 1].text = (c ? c.init + ': ' : '') + 'Right call. ' + t.no; return; }
     if (t.want) { had = false; for (let a = t.want.lo; a <= t.want.hi; a++) had = had || any(t.want.utype, a, t.want.n); }
     else if (t.kind === 'WRONGWEEK') { const x = res(r, t.res[0]); had = any(x.utype, t.arr, x.n, x); }
     else if (t.kind === 'REPAIR') had = [...new Set(Array.from({ length: t.n }, (_, i) => inUnit(r, t.unit, t.from2 + i)).flat())].every(x => x.st === 'RES' && freeUnits(r, x.utype, x.arr, x.n, x, true).some(u => u.u !== t.unit));
     else if (t.via === 'note') had = t.res.some(i => { const x = res(r, i); return x.st === 'RES' && !whole(r, x) && any(x.utype, x.arr, x.n, x); });
     else { const w = owner(r, t.acct).weeks.find(w => w.st === 'OPEN' && w.kind === 'FLOAT' && !w.agree); had = !!w && any(w.type, t.arr, 7); }
-    close(t, false); if (!had) { S.today.lost--; S.rating = Math.min(100, Math.round((S.rating + 1.5) * 10) / 10); }
-    S.events[S.events.length - 1].text = had ? 'There was an open unit for that!' : t.via === 'note' ? 'Fair enough. There is nowhere to put them.' : 'They understand. You really are full.';
-    S.last.full = !had;
+    close(t, false, c); if (!had) { S.today.lost--; S.rating = Math.min(100, Math.round((S.rating + 1.5) * 10) / 10); }
+    S.events[S.events.length - 1].text = (c ? c.init + ': ' : '') + (had ? 'There was an open unit for that!' : t.via === 'note' ? 'Fair enough. There is nowhere to put them.' : 'They understand. You really are full.');
+    if (!c) S.last.full = !had;
+  }
+
+
+  // ---- doing the work the right way. The staff use this, and so do the tests. ----
+  function fit(r, x) { const u = freeUnits(r, x.utype, x.arr, x.n, x, true).sort((a, b) => rank(a.type) - rank(b.type))[0]; return !!u && block(r, x, u.u) === ''; }
+  function rearrange(r, list) { // unblock everything movable of that type nearby, then place each stay again
+    const lo = Math.min(...list.map(x => x.arr)), hi = Math.max(...list.map(end));
+    const pool = r.res.filter(x => x.st === 'RES' && x.utype === list[0].utype && end(x) > lo - 7 && x.arr < hi + 21), save = new Map(pool.map(x => [x, x.rooms.slice()]));
+    const units = r.units.filter(u => u.type === list[0].utype); let steps = 0;
+    pool.forEach(x => unblock(r, x)); pool.sort((a, b) => a.arr - b.arr);
+    const go = i => { if (i === pool.length) return true; if (++steps > 4000) return false; for (const u of units) if (!block(r, pool[i], u.u)) { if (go(i + 1)) return true; unblock(r, pool[i]); } return false; };
+    if (go(0)) return true; pool.forEach(x => { x.rooms = save.get(x); }); return false;
+  }
+  function untangle(r, x) { // from the night of the split, the two units trade places until both are empty
+    for (let i = 0; i < 4 && split(x); i++) {
+      const s = segs(x), a = s[0].u, b = s[1].u, k = s[1].from, both = r.res.filter(y => live(y) && y.rooms.some(u => u === a || u === b));
+      let z = k + 1; while (both.some(y => y !== x && y.arr < z && end(y) > z) || (x.arr < z && end(x) > z)) z++;
+      if (both.some(y => y.st === 'INH' && end(y) > k)) return false;
+      for (const y of both) y.rooms = y.rooms.map((u, j) => { const d = y.arr + j; return d < k || d >= z ? u : u === a ? b : u === b ? a : u; });
+    }
+    return whole(r, x);
+  }
+  function autoSolve(t) {
+    if (t.no) { decline(t, S.blame); return true; }
+    const r = R(t.code), x = t.res && res(r, t.res[0]), o = t.acct && owner(r, t.acct), by = S.blame ? S.blame.init : 'DSK';
+    const put = (w, lo, hi) => { for (let a = lo; a <= hi; a++) { const u = freeUnits(r, w.utype, a, w.n, null, true)[0]; if (u) return !book(r, { ...w, lo: undefined, hi: undefined, arr: a, unit: u.u, by }).err; } return false; };
+    switch (t.kind) {
+      case 'BADRATE': x.rate = t.rate; return true;
+      case 'CONFIRM': x.email = t.email; x.confirm = '2'; return true;
+      case 'BONUS': return put({ ...t.want, owner: t.acct }, t.want.lo, t.want.hi);
+      case 'RENTAL': case 'FLEX': return put(t.want, t.want.lo, t.want.hi);
+      case 'INBOUND': for (const g of t.list) { const y = res(r, g.res); if (live(y)) Object.assign(y, { code: 'EX', conf: g.conf, last: g.last, first: g.first, type: g.type, phone: g.phone, by }); } return true;
+      case 'DEPOSIT': for (const g of t.list) { const y = res(r, g.res); if (live(y) && y.code === 'RT') { y.code = 'EV'; y.by = by; } } return true;
+      case 'DEED': transfer(r, o, o.weeks[0], { ...t.nw }); return true;
+      case 'NOROOM': case 'SPLIT': case 'OVERBOOK': { const l = t.res.map(i => res(r, i)).filter(y => y.st === 'RES'); for (const y of l) if (!whole(r, y) && !fit(r, y) && split(y)) untangle(r, y); return l.every(y => whole(r, y)) || rearrange(r, l); }
+      case 'WRONGWEEK': if (change(r, x, { ...x, arr: t.arr })) return false; return whole(r, x) || fit(r, x) || rearrange(r, [x]);
+      case 'PAYMENT': return !pay(r, o, t.amt, 'VI');
+      case 'ADDRESS': o.addr = t.addr; o.city = t.city; return true;
+      case 'OWNERBOOK': { const w = o.weeks.find(w => w.kind === 'FLOAT' && w.st === 'OPEN' && !w.agree && !cantUse(r, w, t.arr)), u = w && freeUnits(r, w.type, t.arr, 7, null, true)[0]; if (!u) return false; const b = book(r, { type: 'OWN', code: 'RT', last: o.last, first: o.first, owner: o.id, addr: o.addr, city: o.city, phone: o.phone, email: o.email, arr: t.arr, n: 7, utype: w.type, unit: u.u, by }); if (b.err) return false; w.st = 'BOOKED'; w.res = b.x.id; return true; }
+      case 'AGREE': { const w = o.weeks.find(w => w.st === 'OPEN' && !w.agree); if (!w) return false; w.agree = true; ownerNote(o, 'RENTAL AGREEMENT ON FILE FOR ' + w.no, by, r.code); return true; }
+      case 'NOTE': ownerNote(o, 'GUEST SAYS ' + t.word.toUpperCase(), by, r.code); return true;
+      case 'CANCEL': return !cancel(r, x);
+      case 'REPAIR': { for (let d = t.from2; d < t.from2 + t.n; d++) for (const y of inUnit(r, t.unit, d)) { const u = freeUnits(r, y.utype, y.arr, y.n, y, true).find(u => u.u !== t.unit); if (!u || block(r, y, u.u)) return false; } return !addOoo(r, t.unit, t.from2, t.n, 'REPAIR'); }
+      case 'CHECKIN': { const w = x.owner && (x.code === 'RT' || x.code === 'BT') && owner(r, x.owner); if (w && w.bal) pay(r, w, w.bal, 'CK'); if (!whole(r, x) && !fit(r, x)) rearrange(r, [x]); return !checkIn(r, x, true); }
+    }
+    return false;
+  }
+
+  // ---- staff ------------------------------------------------------------
+  // Level 1 takes calls and check-ins, 2 adds exchanges and owner weeks, 3 adds room fixes and deeds.
+  const LEVEL = [['RENTAL', 'FLEX', 'PAYMENT', 'ADDRESS', 'NOTE', 'CANCEL', 'CONFIRM', 'AGREE', 'CHECKIN'], ['INBOUND', 'DEPOSIT', 'OWNERBOOK', 'BONUS', 'WRONGWEEK', 'BADRATE'], ['NOROOM', 'SPLIT', 'OVERBOOK', 'REPAIR', 'DEED']];
+  const JOBS = { DESK: ['counter', 'note', 'fax'], PHONES: ['phone', 'fax'] }, HIRE_AT = 8, SLIP = ['RENTAL', 'FLEX', 'BONUS', 'OWNERBOOK'];
+  const canDo = (c, k) => LEVEL.slice(0, c.skill).some(l => l.includes(k));
+  const wageOf = c => Math.round(45 + c.skill * 20 + c.care * 40);
+  const cap = s => s[0] + s.slice(1).toLowerCase();
+  const nightClerk = code => S.crew.find(c => c.role === 'NIGHTS' && c.code === code);
+  const label = t => t.via === 'fax' ? D.REFER[t.co] + ' fax' : t.via === 'note' ? 'a note' : nm(t.who);
+  function newPerson() { for (let i = 0; i < 99; i++) { const p = person(), init = p.first[0] + pick([...'ABCDEFGHJKLMNPRSTW']) + p.last[0]; if (!S.crew.some(c => c.init === init) && !(S.apps || []).some(c => c.init === init) && !(S.staff || {})[init]) return { ...p, init }; } return { ...person(), init: 'ZZZ' }; }
+  function applicant() { const skill = pick([1, 1, 1, 2, 2, 3]), c = { ...newPerson(), skill, care: cents(.5 + rnd() * .45), speed: int(skill === 3 ? 18 : 24, 55), role: '', code: '', days: 0, busy: 0, t: 0 }; c.wage = wageOf(c); return c; }
+  function nightHire(code, dale) { const c = dale ? { init: 'DAL', first: 'DALE', last: 'PRUITT', skill: 1, care: S.own.includes('DALE') ? .75 : .5, speed: 40 } : { ...newPerson(), skill: 1, care: cents(.6 + rnd() * .1), speed: 40 }; Object.assign(c, { role: 'NIGHTS', code, days: 0, busy: 0, t: 0, since: S.day }); c.wage = wageOf(c); S.crew.push(c); }
+  function release(c) { const t = S.tickets.find(t => t.id === c.t); if (t) t.crew = ''; c.t = 0; }
+  function setJob(c, role, code) { if (role === 'NIGHTS' && S.crew.some(o => o !== c && o.role === 'NIGHTS' && o.code === code)) return code + ' ALREADY HAS SOMEONE ON NIGHTS'; release(c); c.role = role; c.code = code; return ''; }
+  function hire(c, role) { if ((S.points || 0) < HIRE_AT) return 'HIRING OPENS AT SENIOR CLERK'; const e = setJob(c, role, S.cur); if (e) return e; S.apps = S.apps.filter(a => a !== c); c.since = S.day; S.crew.push(c); return ''; }
+  function letGo(c) { release(c); S.crew = S.crew.filter(x => x !== c); }
+  function takeBack(t) { const c = S.crew.find(c => c.t === t.id); if (c) release(c); t.crew = ''; t.wait = S.min + 60; }
+  function pushTicket(t) { t.who = { last: t.who.last, first: t.who.first }; Object.assign(t, { id: S.nextTicket++, from: S.nextRes, at: S.min, real: Date.now(), why: '?', due: t.via === 'phone' ? S.min + int(130, 190) : 0 }); S.tickets.push(t); ev(t.via, t); return t; }
+  function work() {
+    for (const c of S.crew) {
+      if (!JOBS[c.role] || !S.resorts[c.code]) continue;
+      if (c.t) { const t = S.tickets.find(t => t.id === c.t); if (!t) c.t = 0; else if (S.min >= t.at2) finish(c, t); continue; }
+      if (c.busy > S.min) continue;
+      const t = S.tickets.find(t => !t.crew && t.id !== S.sel && t.code === c.code && JOBS[c.role].includes(t.via) && canDo(c, t.kind) && !(t.wait > S.min)); if (!t) continue;
+      t.crew = c.init; c.t = t.id; t.at2 = S.min + Math.round(c.speed * (t.list ? .5 + t.list.length * .4 : 1)); if (t.due) t.due = Math.max(t.due, t.at2 + 2);
+    }
+  }
+  function finish(c, t) {
+    c.t = 0; c.busy = S.min + 2; t.crew = ''; S.blame = c;
+    const r = R(t.code), ok = rnd() < c.care, done = (ok || SLIP.includes(t.kind)) && autoSolve(t);
+    if (S.tickets.includes(t)) {
+      if (done && (!ok || !CHECK[t.kind](r, t))) { close(t, true, c); if (!ok) slip(c, t, r); }
+      else if (!CHECK[t.kind](r, t)) close(t, true, c);
+      else if (!done && ok && CANSAYNO.includes(t.kind)) decline(t, c);
+      else { t.wait = S.min + (t.kind === 'CHECKIN' ? 15 : 40); rate(-.2); ev('crew', t, c.init + ' could not sort out ' + label(t) + '. It is back in the queue.'); }
+    }
+    S.blame = null;
+  }
+  function slip(c, t, r) { // the job got done, but not quite right
+    const x = t.kind === 'OWNERBOOK' || t.kind === 'BONUS' ? r.res.filter(x => x.id >= t.from && x.owner === t.acct && live(x)).pop() : match(r, t, t.want).x, sig = cap(c.first);
+    if (!x || x.st !== 'RES') return;
+    if (D.RESORTS[r.code].blocks && (!x.rate || rnd() < .6)) { x.rooms.fill(0); pushTicket({ code: r.code, kind: 'NOROOM', via: 'note', sig, who: x, res: [x.id], text: `I booked ${x.id} ${x.last} and I think I forgot to block a room. ${x.utype}, gets in ${fmt(x.arr)}.` }); }
+    else if (x.rate) { const right = x.rate; x.rate = cents(right * pick([1.1, 1.25, 2])); pushTicket({ code: r.code, kind: 'BADRATE', via: 'phone', who: x, res: [x.id], rate: right, was: x.rate, text: `${sig} just booked me on ${x.id} and the confirmation says ${usd(x.rate)} a night. I was quoted ${usd(right)}!` }); }
   }
 
   // ---- the clock ---------------------------------------------------------
@@ -593,7 +688,7 @@
     else for (const code in S.resorts) {
       const r = R(code), dem = demand(r), main = code === 'PDC', n = (main ? 6 : 3) + Math.min(main ? 5 : 3, Math.floor(S.day / 2)) + Math.round(dem) + Math.min(4, (S.years || 1) - 1), wd = dt(S.day).getUTCDay();
       if (wd === 1) list.push({ at: OPEN + 20, kind: 'INBOUND', code, big: 1 }); if (wd === 3) list.push({ at: OPEN + 30, kind: 'DEPOSIT', code, big: 1 }); // the weekly faxes
-      const room = Math.max(.12, Math.min(1.2, vacancy(r) / .45)), sloppy = S.own.includes('DALE') ? .5 : 1;
+      const room = Math.max(.12, Math.min(1.2, vacancy(r) / .45)), nc = nightClerk(code), sloppy = nc ? Math.max(.15, (1 - nc.care) * 2) : 0;
       const w = Object.entries(KINDS).map(([k, v]) => [k, k === 'RENTAL' || k === 'FLEX' ? v * dem * room : 'NOROOM SPLIT OVERBOOK'.includes(k) ? (D.RESORTS[code].blocks ? v * sloppy : 0) : k === 'REPAIR' && !D.RESORTS[code].blocks ? 0 : v]);
       const sum = w.reduce((s, x) => s + x[1], 0);
       for (let i = 0; i < n; i++) { let q = rnd() * sum, k = 0; while ((q -= w[k][1]) > 0) k++; list.push({ at: i < 2 ? OPEN + i * 5 : int(OPEN + 15, CLOSE - 80), kind: w[k][0], code }); }
@@ -613,6 +708,7 @@
         for (const x of r.res) if (x.arr === S.day && coming(x) && !x.here && S.min >= (x.eta || 900)) arrive(code, x);
       }
       while (S.sched[0] && S.sched[0].at <= S.min) { const s = S.sched.shift(); if (!addTicket(s.code, s.kind, s.big)) [...shuffle(['FLEX', 'CANCEL', 'NOROOM', 'SPLIT', 'PAYMENT', 'RENTAL']), 'ADDRESS', 'NOTE'].some(k => addTicket(s.code, k)); }
+      if (S.crew) work();
       for (const t of S.tickets.slice()) if (t.due && S.min >= t.due) close(t, false);
     }
   }
@@ -630,8 +726,8 @@
   }
   // Nothing on the desk? Let the clock run to the next thing that happens.
   function wait() {
-    let n = 0; while (!S.tickets.length && S.min < CLOSE && n++ < 600) tick(1);
-    return S.tickets.length > 0;
+    let n = 0; const mine = () => S.tickets.some(t => !t.crew); while (!mine() && S.min < CLOSE && n++ < 600) tick(1);
+    return mine();
   }
   function pending() { // what would be left undone if the day closed now
     let due = 0; for (const c in S.resorts) due += R(c).res.filter(x => x.arr === S.day && coming(x)).length;
@@ -658,14 +754,14 @@
         for (const x of r.res) if (x.st === 'RES' && x.code === 'EV' && x.arr < S.day + 10 && rnd() < .3) Object.assign(x, guest(), { code: 'EX', type: x.type === 'OWN' ? 'RCI' : x.type, conf: conf(x.type === 'OWN' ? 'RCI' : x.type) });
         for (const x of r.res) if (x.arr === S.day && coming(x)) { x.here = true; const o = x.owner && x.code !== 'EX' && owner(r, x.owner); if (o && o.bal) pay(r, o, o.bal, 'CK'); if (!checkIn(r, x, true)) ins++; }
       }
-      S.cash -= 120; rate((72 - S.rating) * .03); const rep = audit(); away += rep.walked;
+      S.cash -= 120; rate((72 + Math.min(20, S.crew.filter(c => JOBS[c.role]).reduce((n, c) => n + c.care * c.skill * 4, 0)) - S.rating) * .03); const rep = audit(); away += rep.walked;
     }
     S.off = false; S.weekly = null; S.min = OPEN; schedule(); trip(0); tick(1);
     return (S.lastOff = { weeks, ins, away, cash: S.cash - was.cash, rating: S.rating, from: was.rating });
   }
 
   // ---- night audit -------------------------------------------------------
-  const blank = () => ({ rent: 0, fees: 0, maint: 0, bonus: 0, spent: 0, done: 0, lost: 0, ins: 0, outs: 0, splits: 0, walked: 0, trips: 0, start: S.rating });
+  const blank = () => ({ rent: 0, fees: 0, maint: 0, bonus: 0, spent: 0, done: 0, lost: 0, ins: 0, outs: 0, splits: 0, walked: 0, trips: 0, crew: 0, start: S.rating });
   function audit() {
     const rep = { day: S.day, ...S.today, cost: [], occ: [] };
     let wages = 0, walk = 0, upkeep = 0;
@@ -679,7 +775,11 @@
       const occ = r.res.filter(x => x.st === 'INH').length; rep.occ.push(code + ' ' + Math.round(occ / r.units.length * 100) + '%');
       wages += 150 + r.hk * 85; upkeep += r.units.length * 15;
     }
-    rep.cost = [['WAGES', wages], ['UPKEEP AND UTILITIES', upkeep]]; if (walk) rep.cost.push(['GUESTS PUT UP ELSEWHERE', walk]);
+    const pay = S.crew.reduce((n, c) => n + c.wage, 0); rep.nonight = []; rep.grew = [];
+    for (const code in S.resorts) if (!nightClerk(code)) { rep.nonight.push(code); rate(-1); }
+    for (const c of S.crew) if (c.role) { c.days++; if (c.days % 20 === 0) { c.care = Math.min(.97, cents(c.care + .03)); if (c.skill < 3) { c.skill++; c.wage = wageOf(c); rep.grew.push(c.init); } } }
+    wages += pay;
+    rep.cost = [['WAGES', wages - pay], ...(pay ? [['STAFF WAGES', pay]] : []), ['UPKEEP AND UTILITIES', upkeep]]; if (walk) rep.cost.push(['GUESTS PUT UP ELSEWHERE', walk]);
     S.cash -= wages + upkeep + walk;
     // Phone calls are gone; notes and faxes wait until morning unless the stay has started.
     for (const t of S.tickets.slice()) {
@@ -700,6 +800,7 @@
     S.day++; S.min = OPEN;
     if (dt(S.day).getUTCMonth() === 0 && dt(S.day).getUTCDate() === 1) for (const code in S.resorts) { const r = R(code); for (const o of r.owners) for (const w of o.weeks) { const x = w.res && r.res.find(x => x.id === w.res && live(x)); if (!x) { w.st = 'OPEN'; w.res = 0; } } } // a new use year
     S.today = blank(); S.events = []; S.lastRep = rep;
+    for (const c of S.crew) { c.t = 0; c.busy = 0; } if (S.day % 7 === 0) S.apps = [applicant(), applicant(), applicant(), applicant()];
     for (const code in S.resorts) {
       const r = R(code);
       r.units.forEach(u => { if (u.st === 'DIRTY') u.st = 'CLEAN'; u.first = false; u.ooo = u.ooo.filter(o => o.from + o.n > S.day); }); r.work = 0;
@@ -716,12 +817,13 @@
 
   function start(seed) {
     S = { v: 1, pc: false, staff: {}, points: 0, worked: 0, years: 1, weekly: null, seed: seed || (Date.now() & 0x7fffffff), day: 0, min: OPEN - 1, cash: 4000, rating: 70, cur: 'PDC', resorts: {}, tickets: [], sched: [], events: [], own: [], claimed: [], best: {}, total: 0, nextRes: 10210, nextAcct: 2001, nextTicket: 1, sel: 0, last: null };
-    S.today = blank(); makeResort('PDC'); schedule(); tick(1);
+    S.today = blank(); S.crew = []; S.apps = []; makeResort('PDC'); S.apps = [applicant(), applicant(), applicant()]; schedule(); tick(1);
     return S;
   }
   // Bring a game saved by an earlier version up to date.
   function load(o) {
     S = o;
+    if (!S.crew) { S.crew = []; for (const c in S.resorts) nightHire(c, c === 'PDC'); S.apps = [applicant(), applicant(), applicant()]; }
     for (const c in S.resorts) {
       const r = S.resorts[c];
       for (const w of r.owners) for (const k of w.weeks) if (!k.use) { const q = newWeek(r, k.type, k.kind === 'FIXED' ? parseInt(k.no, 10) : 0, +(k.no.match(/-(\d\d)/) || [0, 1])[1]); Object.assign(k, { no: q.no, unit: q.unit, wk: q.wk, season: 'RED', use: 'ANNUAL', escrow: 0 }); if (k.st === 'BANKED') k.st = 'OPEN'; S.fmt3 = true; }
@@ -737,5 +839,5 @@
     return S;
   }
 
-  G.SIM = { WEEKS, YEARS, coming, cantUse, seasonOf, transfer, year, calWeek, careerWeek, rankAt, nextRank, yearDue, takeOff, full, bookings, rateFor, total, owed, depositDue, lastCancel, ownerNote, earn, cents, pcDue, moveToPc, start, load, get S() { return S; }, OPEN, CLOSE, fmt, dow, say, parse, clock, usd, R, rank, unitOf, live, end, res, owner, who, inUnit, oooOn, nightOpen, openRun, isFree, freeUnits, noRoom, split, clash, whole, flag, status, segs, vacancy, exceptions, block, unblock, change, cancel, checkIn, checkOut, book, pay, addOoo, buy, worth, demand, decline, CANSAYNO, trip, tick, wait, pending, audit, addTicket, nm, MAKE, dt };
+  G.SIM = { autoSolve, HIRE_AT, LEVEL, hire, letGo, setJob, takeBack, nightClerk, WEEKS, YEARS, coming, cantUse, seasonOf, transfer, year, calWeek, careerWeek, rankAt, nextRank, yearDue, takeOff, full, bookings, rateFor, total, owed, depositDue, lastCancel, ownerNote, earn, cents, pcDue, moveToPc, start, load, get S() { return S; }, OPEN, CLOSE, fmt, dow, say, parse, clock, usd, R, rank, unitOf, live, end, res, owner, who, inUnit, oooOn, nightOpen, openRun, isFree, freeUnits, noRoom, split, clash, whole, flag, status, segs, vacancy, exceptions, block, unblock, change, cancel, checkIn, checkOut, book, pay, addOoo, buy, worth, demand, decline, CANSAYNO, trip, tick, wait, pending, audit, addTicket, nm, MAKE, dt };
 })(globalThis);

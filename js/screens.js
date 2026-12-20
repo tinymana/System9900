@@ -55,8 +55,8 @@
   };
   function nextCall() {
     const S = M.S;
-    if (!S.tickets.length) { if (!M.wait()) return A.say(S.min >= M.CLOSE ? 'THE DESK IS CLOSED. MENU 15 RUNS THE NIGHT AUDIT' : 'NOTHING WAITING'); }
-    const i = S.tickets.findIndex(t => t.id === S.sel); S.sel = S.tickets[(i + 1) % S.tickets.length].id; A.keep = true;
+    if (!S.tickets.some(t => !t.crew)) { if (!M.wait()) return A.say(S.min >= M.CLOSE ? 'THE DESK IS CLOSED. MENU 15 RUNS THE NIGHT AUDIT' : 'NOTHING WAITING'); }
+    const mine = S.tickets.filter(t => !t.crew), i = mine.findIndex(t => t.id === S.sel); S.sel = mine[(i + 1) % mine.length].id; A.keep = true;
   }
   function resort(v) {
     const code = (v.cmd || '').toUpperCase();
@@ -127,7 +127,7 @@
   }
 
   const MENU = [[1, 'Search by Reservation Number', 'FIND'], [2, 'New Reservation', 'BOOK', { type: 'RNT', pre: { refer: 'RENT', code: 'RR' } }], [3, 'Exchange Inbounds  (RCI / II / Other)', 'INB'], [4, 'Room Control Chart', 'CHART'], [5, 'Availability Search', 'AVAIL'],
-    [6, 'Out of Order Units', 'OOO'], [7, 'Departures and In House', 'INHOUSE'], [8, 'Search by Arrival Date', 'ARR'], [9, 'Exception Report', 'EXC'], [10, 'Resort Guide and Rates', 'RATES'], [11, 'Housekeeping', 'HK'], [12, 'Company and Improvements', 'CO'], [13, 'Owner Master Record', 'ACCT'], [14, 'Message Queue', 'MSGS'], [15, 'Night Audit  (End of Day)', 'AUDIT']];
+    [6, 'Out of Order Units', 'OOO'], [7, 'Departures and In House', 'INHOUSE'], [8, 'Search by Arrival Date', 'ARR'], [9, 'Exception Report', 'EXC'], [10, 'Resort Guide and Rates', 'RATES'], [11, 'Housekeeping', 'HK'], [12, 'Company and Improvements', 'CO'], [13, 'Owner Master Record', 'ACCT'], [14, 'Message Queue', 'MSGS'], [15, 'Night Audit  (End of Day)', 'AUDIT'], [16, 'Staff', 'STAFF']];
 
   const SCR = {
     SIGN: {
@@ -527,7 +527,7 @@
         else if (sold) { rt(4, 'Sold', sold.no); rt(5, 'On', fmt(sold.on)); show(6, 45, 'New account', 18, sold.to, 'y', () => A.run(() => A.go('OWNER', { id: sold.to }))); }
         rt(10, 'Owner since', o.since || 2000); rt(11, 'Notes on file', o.notes.length, 'w');
         if (e) { T.put(20, 2, 'Type changes, press Enter.', 'b'); return; }
-        let cc = 2; for (const [k, t] of [['N', 'Notes'], ['O', 'History'], ['A', 'Availability'], ['P', 'Payment'], ['R', 'Rental agrmt'], ['D', 'Deed transfer']]) { T.put(12, cc, k, 'w'); T.put(12, cc + 1, '=' + t, 'b'); cc += t.length + 4; }
+        let cc = 2; for (const [k, t] of [['N', 'Notes'], ['O', 'History'], ['D', 'Availability'], ['P', 'Payment'], ['R', 'Rental agrmt'], ['T', 'Transfer deed']]) { T.put(12, cc, k, 'w'); T.put(12, cc + 1, '=' + t, 'b'); cc += t.length + 4; }
         row(13, [[2, 'Opt', 'w'], [7, 'Interval', 'w'], [18, 'Use', 'w'], [26, 'Years', 'w'], [34, 'Season', 'w'], [42, 'Type', 'w'], [49, 'This year', 'w'], [68, 'Rental', 'w']]);
         list(c, o.weeks.length ? o.weeks : [{ gone: true, no: sold ? sold.no : '-' }], 14, 5, (w, rr, id) => {
           T.field(id, rr, 3, 1); if (w.gone) return row(rr, [[7, w.no, 'd'], [18, 'SOLD', 'd']]);
@@ -540,10 +540,10 @@
         const q = opts(v, c)[0]; if (!q) return A.back(); const [k, w, f] = q, i = o.weeks.indexOf(w);
         if (k === 'N') return A.go('NOTES', { id: o.id }); if (k === 'O') return A.go('HIST', { id: o.id }); if (w.gone) return A.err('FORMER OWNER. N AND O STILL WORK', f);
         if (k === 'P') return o.bal ? A.go('PAY', { id: o.id }) : A.err('NOTHING IS OWED ON THIS ACCOUNT', f);
-        if (k === 'A') { const own = w.st === 'OPEN' && !w.agree; return A.go('AVAIL', { owner: o.id, wk: i, type: w.type, n: own ? 7 : 2, own }); }
+        if (k === 'D' || k === 'A') { const own = w.st === 'OPEN' && !w.agree; return A.go('AVAIL', { owner: o.id, wk: i, type: w.type, n: own ? 7 : 2, own }); }
         if (k === 'R') { if (!w.agree && w.st !== 'OPEN') return A.err('THAT WEEK IS ALREADY BOOKED', f); w.agree = !w.agree; M.ownerNote(o, 'RENTAL AGREEMENT ' + (w.agree ? 'ON FILE FOR ' : 'REMOVED FROM ') + w.no); return A.say(w.agree ? 'SIGNED RENTAL AGREEMENT IS ON FILE FOR ' + w.no : 'RENTAL AGREEMENT REMOVED FROM ' + w.no); }
-        if (k === 'D') return w.st === 'OPEN' ? A.go('DEED', { id: o.id, wk: i }) : A.err('THAT WEEK HAS A RESERVATION. FINISH IT FIRST', f);
-        A.err('USE N, O, A, P, R OR D', f);
+        if (k === 'T') return w.st === 'OPEN' ? A.go('DEED', { id: o.id, wk: i }) : A.err('THAT WEEK HAS A RESERVATION. FINISH IT FIRST', f);
+        A.err('USE N, O, D, P, R OR T', f);
       },
       keys: c => c.edit ? { F4: ['Back', () => { c.edit = false; }] } : { F2: ['Name search', () => A.go('NAMES', { kind: 'OWN' })], F6: ['Update', () => { c.edit = true; c.focus = 'addr'; }] },
     },
@@ -579,11 +579,44 @@
       draw(c) { const o = ownerLine(c); show(7, 4, 'Maintenance fee due', 28, usd(o.bal), 'w'); ask(9, 4, 'Amount', 28, 'amt', 8, '', 'amt'); ask(10, 4, 'Paid by  CK VI MC CA', 28, 'how', 2, 'VI'); },
       enter(v, c) { const how = (v.how || '').toUpperCase(); if (!['CK', 'VI', 'MC', 'CA'].includes(how)) return A.err('PAID BY IS CK, VI, MC OR CA', 'how'); const o = M.owner(R(), c.id), e = M.pay(R(), o, +v.amt, how); if (e) return A.err(e, 'amt'); A.back(); A.say(usd(+v.amt) + ' POSTED TO ' + o.id + '. BALANCE ' + usd(o.bal)); },
     },
+    STAFF: {
+      title: 'Staff',
+      draw(c) {
+        const S = M.S, open = (S.points || 0) >= M.HIRE_AT;
+        T.put(4, 2, open ? 'F6 shows who applied this week.' : 'Hiring opens when you make Senior Clerk. Until then it is you and nights.', open ? 'b' : 'y');
+        codes(5, 'D=Desk|P=Phones|N=Nights|0=Off|M=Move here|4=Let go');
+        staffHead(8, true); list(c, S.crew, 9, 9, (x, rr, id) => { T.field(id, rr, 3, 1); staffRow(x, rr, true); }, 'NOBODY ON STAFF');
+        T.put(19, 2, 'Desk takes the counter, notes and faxes. Phones take calls and faxes.', 'b'); T.put(20, 2, 'Level 1: calls, check-ins. 2: exchanges, owner weeks. 3: room fixes, deeds.', 'b');
+      },
+      enter(v, c) {
+        const o = opts(v, c); if (!o.length) return A.back();
+        for (const [k, x, f] of o) {
+          if (k === '4') { if (c.sure !== 'go' + x.init) { c.arm = 'go' + x.init; return A.err('LET ' + x.first + ' ' + x.last + ' GO? TYPE 4 AGAIN', f); } M.letGo(x); A.say(x.init === 'DAL' ? 'DALE PACKS UP HIS STAPLER. NIGHTS AT ' + x.code + ' ARE EMPTY' : x.first + ' ' + x.last + ' IS OFF THE PAYROLL'); continue; }
+          const role = k === 'M' ? x.role : { D: 'DESK', P: 'PHONES', N: 'NIGHTS', 0: '' }[k]; if (role == null) return A.err('USE D, P, N, 0, M OR 4', f);
+          const e = M.setJob(x, role, k === 'M' ? M.S.cur : x.code || M.S.cur); if (e) return A.err(e, f); A.say(x.first + ' IS ON ' + (role || 'NOTHING') + ' AT ' + x.code);
+        }
+      },
+      keys: () => ({ F6: ['Applicants', () => A.go('APPS')] }),
+    },
+    APPS: {
+      title: 'Applicants',
+      draw(c) {
+        const open = (M.S.points || 0) >= M.HIRE_AT; T.put(4, 2, open ? 'New people apply every Friday. They start at ' + R().code + '.' : 'Hiring opens when you make Senior Clerk.', open ? 'b' : 'y');
+        codes(5, '1=Hire on phones|2=Hire on desk|3=Hire on nights');
+        staffHead(8); list(c, M.S.apps, 9, 8, (x, rr, id) => { T.field(id, rr, 3, 1); staffRow(x, rr); }, 'NOBODY THIS WEEK. TRY FRIDAY');
+        T.put(19, 2, 'Right is how often they get a job right. Speed is minutes a job.', 'b'); T.put(20, 2, 'Each level takes on more kinds of work. They learn on the job.', 'b');
+      },
+      enter(v, c) {
+        const o = opts(v, c)[0]; if (!o) return A.back(); const role = { 1: 'PHONES', 2: 'DESK', 3: 'NIGHTS' }[o[0]]; if (!role) return A.err('USE 1, 2 OR 3', o[2]);
+        const e = M.hire(o[1], role); if (e) return A.err(e, o[2]); A.say(o[1].first + ' ' + o[1].last + ' STARTS ON ' + role + ' AT ' + R().code + '. $' + o[1].wage + ' A DAY');
+      },
+    },
+
     MSGS: {
       title: 'Message Queue',
       draw(c) {
         T.put(4, 2, '5 shows the message on the desk beside you. F9 goes to the next one.', 'b'); row(6, [[2, 'Opt', 'w'], [7, 'Time', 'w'], [17, 'Resort', 'w'], [25, 'From', 'w'], [50, 'How', 'w'], [64, 'Waits until', 'w']]);
-        list(c, M.S.tickets.slice(), 7, 13, (t, r, id) => { T.field(id, r, 3, 1); row(r, [[7, M.clock(t.at), 'g'], [17, t.code, 'y'], [25, cut(t.title ? t.title.toUpperCase() : t.via === 'note' ? 'DALE' : t.via === 'fax' ? D.REFER[t.co] + (t.kind === 'DEPOSIT' ? ' DEPOSIT REPORT' : ' INBOUNDS') : M.who(t.who), 23), 'w', () => A.run(() => { M.S.sel = t.id; }, null, false)], [50, { phone: 'PHONE', fax: 'FAX', note: 'NOTE', counter: 'AT COUNTER' }[t.via]], [64, t.due ? M.clock(t.due) : t.via === 'counter' ? 'CLOSING' : '-']]); if (t.id === M.S.sel) T.put(r, 76, 'OPEN', 'yR'); }, 'NO MESSAGES');
+        list(c, M.S.tickets.slice(), 7, 13, (t, r, id) => { T.field(id, r, 3, 1); row(r, [[7, M.clock(t.at), 'g'], [17, t.code, 'y'], [25, cut(t.title ? t.title.toUpperCase() : t.via === 'note' ? (t.sig || 'DALE').toUpperCase() : t.via === 'fax' ? D.REFER[t.co] + (t.kind === 'DEPOSIT' ? ' DEPOSIT REPORT' : ' INBOUNDS') : M.who(t.who), 23), 'w', () => A.run(() => { M.S.sel = t.id; }, null, false)], [50, { phone: 'PHONE', fax: 'FAX', note: 'NOTE', counter: 'AT COUNTER' }[t.via]], [64, t.due ? M.clock(t.due) : t.via === 'counter' ? 'CLOSING' : '-']]); if (t.id === M.S.sel) T.put(r, 76, 'OPEN', 'yR'); }, 'NO MESSAGES');
       },
       enter(v, c) { const o = opts(v, c)[0]; if (!o) return A.back(); M.S.sel = o[1].id; A.say('MESSAGE IS ON THE DESK'); },
     },
@@ -607,10 +640,10 @@
         const m = (r, l, n, a) => { lead(r, 2, l, 26); T.right(r, 40, usd(n), a || (n < 0 ? 'r' : 'g')); }, k = (r, l, n, a) => { lead(r, 45, l, 24); T.right(r, 78, n, a || 'w'); };
         T.put(3, 2, 'MONEY', 'y'); m(4, 'Rentals', q.rent); m(5, 'Exchange fees', q.fees); m(6, 'Maintenance fees', q.maint); m(7, 'Service bonus', q.bonus); let r = 8; q.cost.forEach(([l, n]) => m(r++, l[0] + l.slice(1).toLowerCase(), -n)); if (q.spent) m(r++, 'Improvements', -q.spent);
         const net = q.rent + q.fees + q.maint + q.bonus - q.spent - q.cost.reduce((s, x) => s + x[1], 0); m(r + 1, 'Net for the day', net, net < 0 ? 'r' : 'w'); if (q.board) m(r + 2, 'Board bonus', q.board.b); if (q.loan) m(r + 3, 'Loan from the board', q.loan, 'y'); m(r + 4, 'Cash on hand', q.cash, 'w');
-        T.put(3, 45, 'DESK', 'y'); k(4, 'Messages handled', q.done); k(5, 'Messages lost', q.lost + q.missed, q.lost + q.missed ? 'r' : 'w'); k(6, 'Checked in', q.ins); k(7, 'Turned away', q.walked, q.walked ? 'r' : 'w'); k(8, 'Moved rooms mid-stay', q.splits, q.splits ? 'r' : 'w'); k(9, 'Trips to the host', q.trips); if (q.occ.length === 1) k(10, 'Occupancy', q.occ[0]); else { T.put(10, 45, 'Occupancy', 't'); T.right(10, 78, q.occ.join(' '), 'w'); }
+        T.put(3, 45, 'DESK', 'y'); k(4, 'Messages handled', q.done); k(5, 'Messages lost', q.lost + q.missed, q.lost + q.missed ? 'r' : 'w'); k(6, 'Checked in', q.ins); k(7, 'Turned away', q.walked, q.walked ? 'r' : 'w'); k(8, 'Moved rooms mid-stay', q.splits, q.splits ? 'r' : 'w'); k(11, 'Done by your staff', q.crew || 0); k(9, 'Trips to the host', q.trips); if (q.occ.length === 1) k(10, 'Occupancy', q.occ[0]); else { T.put(10, 45, 'Occupancy', 't'); T.right(10, 78, q.occ.join(' '), 'w'); }
         k(12, 'Guest rating', q.rating.toFixed(1)); const ch = Math.round((q.rating - q.start) * 10) / 10; k(13, 'Change today', (ch >= 0 ? '+' : '') + ch, ch < 0 ? 'r' : 'g');
         if (q.board) T.mid(19, 'THE BOARD GRADED YOUR WEEK:  ' + q.board.g, 'yR');
-        T.mid(21, q.walked ? 'Guests without a room tell everyone they know.' : q.lost + q.missed ? 'A few got away. Tomorrow is another desk.' : 'Not one left on hold. Beautiful.', 't'); T.put(23, 2, 'Enter', 'w', () => A.key('Enter')); T.put(23, 7, '=Open the desk for ' + dow(q.day + 1) + ' ' + fmt(q.day + 1), 'b', () => A.key('Enter')); T.go(23, 2);
+        if (q.grew && q.grew.length) T.mid(20, q.grew.join(' AND ') + ' LEARNED NEW WORK TODAY', 'y'); T.mid(21, q.nonight && q.nonight.length ? 'Nobody worked nights at ' + q.nonight.join(' or ') + '. The phone rang all night.' : q.walked ? 'Guests without a room tell everyone they know.' : q.lost + q.missed ? 'A few got away. Tomorrow is another desk.' : 'Not one left on hold. Beautiful.', 't'); T.put(23, 2, 'Enter', 'w', () => A.key('Enter')); T.put(23, 7, '=Open the desk for ' + dow(q.day + 1) + ' ' + fmt(q.day + 1), 'b', () => A.key('Enter')); T.go(23, 2);
       },
       enter() { const n = M.S.pc === true ? 0 : M.S.day; morning('GOOD MORNING. ' + (n === 5 ? 'HEAD OFFICE IS SENDING A PC ON FRIDAY' : n === 6 ? 'YOUR NEW PC COMES TOMORROW' : 'DALE SAYS IT WAS A QUIET NIGHT')); },
     },
@@ -691,7 +724,7 @@
     if (n === 1 && w[1]) { const x = getRes(w[1], 'cmd'); return x && open(x.id); }
     if (n === 13 && w[1]) { const o = M.owner(R(), w[1]); return o ? A.go('OWNER', { id: o.id }) : A.err('ACCOUNT ' + w[1] + ' NOT FOUND AT ' + R().code, 'cmd'); }
     if (/^\d{5}$/.test(w[0])) { const x = getRes(w[0], 'cmd'); return x && open(x.id); }
-    const m = MENU.find(x => x[0] === n); if (!m) return A.err('PICK A NUMBER FROM 1 TO 15', 'cmd');
+    const m = MENU.find(x => x[0] === n); if (!m) return A.err('PICK A NUMBER FROM 1 TO 16', 'cmd');
     const c = { ...(m[3] || {}) }, d = w[1] && parse(w[1]);
     if (d != null && d !== undefined && w[1]) { if (n === 4 || n === 5) c.from = d; if (n === 8) c.day = d; }
     A.go(m[2], c);
@@ -752,6 +785,8 @@
     A.go('BOOK', { type: 'RNT', pre: { refer: 'RENT', code: 'RR', arr: fmt(c.from), n: c.n2, utype: u.type, unit: u.u } });
   }
   function inbound(c, x) { A.go('ENTRY', { id: x.id, pre: { co: x.type === 'OWN' ? '' : D.REFER[x.type], ...(c.mem || {}) } }); }
+  const staffHead = (r, mine) => row(r, [[2, 'Opt', 'w'], [7, 'Init', 'w'], [12, 'Name', 'w'], [33, mine ? 'Job' : '', 'w'], [41, mine ? 'At' : '', 'w'], [46, 'Lvl', 'w'], [51, 'Right', 'w'], [58, 'Speed', 'w'], [65, 'Wage', 'w'], [72, mine ? 'Days' : '', 'w']]);
+  function staffRow(x, r, mine) { row(r, [[7, x.init, 'y'], [12, cut(x.last + ', ' + x.first, 20)], [47, x.skill, 'w'], [51, Math.round(x.care * 100) + '%', x.care < .65 ? 'r' : x.care > .85 ? 'g' : 'w'], [58, x.speed + ' MIN'], [65, '$' + x.wage]]); if (mine) { row(r, [[33, x.role || 'OFF', x.role ? 'w' : 'b'], [41, x.code], [73, x.days]]); if (x.t) T.put(r, 77, 'BUSY', 'yR'); } }
   function ownerLine(c) { const o = M.owner(R(), c.id); row(4, [[2, 'Acct', 't'], [7, o.id, 'y'], [14, M.who(o), 'w'], [44, o.city]]); return o; }
 
   // A tap on the chart names the stay without a trip to the host.

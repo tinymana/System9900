@@ -11,7 +11,7 @@ Plain HTML, CSS and scripts. No build step, no libraries. Open `index.html`.
 - Reservation, top line in this order: initials, refer, rate, start, nights, end, code. Then name and address. Then card, rack total, deposit, cancellation, confirmation (0 none, 1 postal mail, 2 email) and room block. The number menu covers the third part: 1 change, 2 name and address, 3 third part, 4 one-line note, 5 or 7 room block.
 - Codes: RT, BT (50%), VT (30% off), RV, RR (rack), R1 (10% off), EV (exchanged, no guest yet), EX (guest on file). The code fills in the rate, and the rate can be typed over.
 - Exchanges are two faxes. The deposit report turns the owner's RT into EV. The weekly inbound report supplies the guest and turns EV into EX. The owner stays on the reservation.
-- Owner master: O is booking history, two lines a stay, and a typed reservation number opens it. N is notes history, and F1 inside N adds one. A availability, P payment, R rental agreement on file.
+- Owner master: O is booking history, two lines a stay, and a typed reservation number opens it. N is notes history, and F1 inside N adds one. D checks availability (A also works), P payment, R rental agreement on file, T deed transfer.
 - A deed transfer opens a new account. The former owner keeps the old number, shows dim in search, and N and O still work.
 - Every owner has a room and week on file, floaters too. Odd and even year owners pay half every year. Seasons are red, white and blue. 52-week calendar.
 - Green on black first. The PC and its colors come later in the game.
@@ -19,6 +19,10 @@ Plain HTML, CSS and scripts. No build step, no libraries. Open `index.html`.
 ## Made up, safe to change
 
 Resort names, prices, seasons, deposits, cutoffs, bonus time windows, R2 to R5 percentages and who gets them, escrow amounts, menu 2, 3, 6, 7, 9 to 12, 14 and 15, and 8, 9 and 10 on the reservation menu.
+
+## Staff
+
+Menu 16. Staff work the queue with `autoSolve()` in `js/sim.js`, the same solver the tests use. Their accuracy decides how often a job goes wrong; the night clerk's accuracy decides how many overnight mistakes appear. Dale is the night clerk at PDC and can be let go.
 
 ## Working on it
 
