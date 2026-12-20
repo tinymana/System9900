@@ -217,6 +217,9 @@
     unit.ooo.push({ from, n, why });
     return '';
   }
+  // The office moves from the terminal to a PC after the first week, or sooner if you pay for it.
+  const PCDAY = 7, pcDue = () => S.pc !== true && (S.day >= PCDAY || S.own.includes('PC'));
+  function moveToPc() { S.pc = true; if (!S.own.includes('PC')) S.own.push('PC'); }
   function buy(id) {
     const u = D.UPGRADES.find(x => x.id === id);
     if (S.own.includes(id)) return 'ALREADY DONE';
@@ -546,11 +549,11 @@
   }
 
   function start(seed) {
-    S = { v: 1, seed: seed || (Date.now() & 0x7fffffff), day: 0, min: OPEN - 1, cash: 4000, rating: 70, cur: 'PDC', resorts: {}, tickets: [], sched: [], events: [], own: [], claimed: [], best: {}, total: 0, nextRes: 10210, nextAcct: 2001, nextTicket: 1, sel: 0, last: null };
+    S = { v: 1, pc: false, seed: seed || (Date.now() & 0x7fffffff), day: 0, min: OPEN - 1, cash: 4000, rating: 70, cur: 'PDC', resorts: {}, tickets: [], sched: [], events: [], own: [], claimed: [], best: {}, total: 0, nextRes: 10210, nextAcct: 2001, nextTicket: 1, sel: 0, last: null };
     S.today = blank(); makeResort('PDC'); schedule(); tick(1);
     return S;
   }
   const load = o => (S = o);
 
-  G.SIM = { start, load, get S() { return S; }, OPEN, CLOSE, fmt, dow, say, parse, clock, usd, R, rank, unitOf, live, end, res, owner, who, inUnit, oooOn, nightOpen, openRun, isFree, freeUnits, noRoom, split, clash, whole, flag, status, segs, vacancy, exceptions, block, unblock, change, cancel, checkIn, checkOut, book, pay, addOoo, buy, worth, demand, decline, CANSAYNO, trip, tick, wait, pending, audit, addTicket, nm, MAKE, dt };
+  G.SIM = { pcDue, moveToPc, start, load, get S() { return S; }, OPEN, CLOSE, fmt, dow, say, parse, clock, usd, R, rank, unitOf, live, end, res, owner, who, inUnit, oooOn, nightOpen, openRun, isFree, freeUnits, noRoom, split, clash, whole, flag, status, segs, vacancy, exceptions, block, unblock, change, cancel, checkIn, checkOut, book, pay, addOoo, buy, worth, demand, decline, CANSAYNO, trip, tick, wait, pending, audit, addTicket, nm, MAKE, dt };
 })(globalThis);

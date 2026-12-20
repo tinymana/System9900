@@ -107,6 +107,7 @@
       enter(v) {
         A.user = (v.user || 'DESK').toUpperCase(); const s = A.hasSave && v.opt !== '2' && A.saved();
         if (s) { M.load(s); A.user = v.user ? A.user : s.user || 'DESK'; } else M.start();
+        if (M.pcDue()) return A.swap('MOVE');
         A.home(); A.say(s ? 'WELCOME BACK' : 'GOOD MORNING. DALE LEFT YOU A NOTE. THE PHONE IS ALREADY RINGING');
       },
     },
@@ -406,7 +407,7 @@
         list(c, D.UPGRADES, 8, 9, (u, r, id) => { const own = S.own.includes(u.id), ok = S.cash >= u.cost; if (!own) T.field(id, r, 3, 1); row(r, [[7, u.name, own ? 'b' : ok ? 'g' : 't'], [40, own ? 'DONE' : ('$' + u.cost.toLocaleString()).padStart(7), own ? 'b' : ok ? 'w' : 't'], [50, u.does, 'b']]); });
         T.put(19, 2, 'The board meets every Thursday night. A rating of 85 earns an A and $1,500.', 'b');
       },
-      enter(v, c) { const o = opts(v, c)[0]; if (!o) return A.back(); if (o[0] !== '1') return A.err('USE 1 TO BUY', o[2]); const e = M.buy(o[1].id); e ? A.err(e, o[2]) : A.say(D.RESORTS[o[1].id] ? o[1].id + ' IS YOURS TO MANAGE. TYPE ' + o[1].id + ' AND PRESS F3 AT THE MENU' : o[1].name + ' IS DONE'); },
+      enter(v, c) { const o = opts(v, c)[0]; if (!o) return A.back(); if (o[0] !== '1') return A.err('USE 1 TO BUY', o[2]); const e = M.buy(o[1].id); if (!e && o[1].id === 'PC') { A.st = []; return A.swap('MOVE'); } e ? A.err(e, o[2]) : A.say(D.RESORTS[o[1].id] ? o[1].id + ' IS YOURS TO MANAGE. TYPE ' + o[1].id + ' AND PRESS F3 AT THE MENU' : o[1].name + ' IS DONE'); },
     },
 
     ACCT: {
@@ -494,7 +495,28 @@
         if (q.board) T.mid(19, 'THE BOARD GRADED YOUR WEEK:  ' + q.board.g, 'yR');
         T.mid(21, q.walked ? 'Guests without a room tell everyone they know.' : q.lost + q.missed ? 'A few got away. Tomorrow is another desk.' : 'Not one left on hold. Beautiful.', 't'); T.put(23, 2, 'Enter', 'w', () => A.key('Enter')); T.put(23, 7, '=Open the desk for ' + dow(q.day + 1) + ' ' + fmt(q.day + 1), 'b', () => A.key('Enter')); T.go(23, 2);
       },
-      enter() { A.home(); A.say('GOOD MORNING. DALE SAYS IT WAS A QUIET NIGHT'); },
+      enter() { if (M.pcDue()) return A.swap('MOVE'); const n = M.S.pc === true ? 0 : M.S.day; A.home(); A.say('GOOD MORNING. ' + (n === 5 ? 'HEAD OFFICE IS SENDING A PC ON FRIDAY' : n === 6 ? 'YOUR NEW PC COMES TOMORROW' : 'DALE SAYS IT WAS A QUIET NIGHT')); },
+    },
+    MOVE: {
+      bare: true,
+      draw() {
+        const paid = M.S.day < 7; T.put(1, 2, 'SYS9900', 'b'); T.mid(1, 'SYSTEM MESSAGE', 'w'); T.right(1, 79, dow(M.S.day) + ' ' + fmt(M.S.day), 't');
+        T.put(4, 10, paid ? 'YOUR NEW PC IS HERE' : 'FROM HEAD OFFICE', 'y');
+        [paid ? 'You beat head office to it. This is the last screen you will' : 'Every resort is moving from terminals to personal computers. This is', paid ? 'see on the old green terminal.' : 'the last screen you will see on the old green terminal.', '', 'Your reservations, owners and notes come with you. Every key and every', 'menu number does exactly what it did before.', '', 'One thing is new. You can pick any background and any font color.', '', 'Dale asked if he could keep the terminal. We said yes.'].forEach((s, i) => T.put(6 + i, 10, s, 'g'));
+        T.put(19, 10, 'Enter', 'w', () => A.key('Enter')); T.put(19, 15, '=Turn off the terminal and start the PC', 'b', () => A.key('Enter')); T.go(19, 10);
+      },
+      enter() { M.moveToPc(); A.swap('NEWPC'); A.onSound('pc'); },
+    },
+    NEWPC: {
+      bare: true,
+      draw() {
+        const all = Object.values(M.S.resorts), sum = f => all.reduce((n, r) => n + f(r), 0), l = (r, t, n) => { lead(r, 6, t, 40); T.right(r, 54, n, 'w'); };
+        T.put(2, 6, 'SYSTEM 9900 FOR PC', 'w'); T.put(4, 6, 'Copying your desk from the old terminal', 'g');
+        l(6, 'Reservations', sum(r => r.res.length)); l(7, 'Owner records', sum(r => r.owners.length)); l(8, 'Units', sum(r => r.units.length)); l(9, 'Exceptions, also copied', sum(r => M.exceptions(r).length));
+        T.put(12, 6, 'Done. Pick your colors now, or any time with the Colors button', 'g'); T.put(13, 6, 'under the screen.', 'g');
+        T.put(16, 6, 'Enter', 'w', () => A.key('Enter')); T.put(16, 11, '=Open the desk', 'b', () => A.key('Enter')); T.go(16, 6);
+      },
+      enter() { A.home(); A.say('WELCOME TO THE NEW PC. EVERYTHING IS WHERE YOU LEFT IT'); },
     },
 
     HELP: {

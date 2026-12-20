@@ -21,6 +21,7 @@
     note() { noise(.12, 3200, .7, .22); },
     done() { noise(.07, 300, 1.2, 1); tone(880, .07, .14, .05); tone(1318, .16, .3, .05); },
     lost() { tone(350, 0, .5, .04); tone(440, 0, .5, .04); },
+    pc() { noise(.08, 260, 1.2, .9); tone(988, 1, .12, .05, 'square'); [392, 523, 659, 784].forEach((f, i) => tone(f, 1.5 + i * .13, 1.1, .035, 'triangle')); },
     audit() { [523, 659, 784, 1047].forEach((f, i) => tone(f, i * .1, .35, .05)); },
   };
   const play = k => { if (mode !== 'off' && SND[k]) SND[k](); };
@@ -65,6 +66,7 @@
     box.querySelectorAll('canvas').forEach(c => face(c, c.dataset.n));
   }
   A.onHost = () => {
+    machine();
     const S = M.S; if (S) {
       const ev = S.events.splice(0), fin = ev.filter(e => e.k === 'done' || e.k === 'lost').pop();
       if (fin && S.last) { showDone = { t: { ...S.last }, text: fin.text }; clearTimeout(timer); timer = setTimeout(() => { showDone = null; render(); }, 2600); play(fin.k); }
@@ -81,7 +83,7 @@
   const slim = () => innerWidth <= 1020, side = () => innerWidth >= 600 && innerHeight < 480; // side: a phone held sideways
   function fit() {
     const tube = $('.tube'), cs = getComputedStyle(tube), px = parseFloat(cs.paddingLeft) * 2, w = tube.clientWidth - px, W = innerWidth, H = innerHeight, keys = !$('#pad').hidden && slim(), below = !$('#pad').hidden && !side() ? $('#pad').offsetHeight : 0;
-    const room = !slim() ? H - 140 - below : W >= 600 ? H - below - (keys ? 46 : 120) : H - below - 190; // what the 25 lines may use
+    const full = !slim() ? H - 140 - below : W >= 600 ? H - below - (keys ? 46 : 120) : H - below - 190, room = full - $('.winbar').offsetHeight; // what the 25 lines may use
     let fs = w / 80 / .54, k = W < 600 ? 1.42 : 1.26;
     if (fs * k * 25.3 > room) { k = Math.max(W < 600 ? 1.2 : 1.1, room / 25.3 / fs); if (W >= 600 && fs * k * 25.3 > room) fs = Math.max(8, room / 25.3 / k); }
     tube.style.maxHeight = ''; if (zoom && W < 600) { tube.style.maxHeight = Math.max(200, fs * k * 25.3 + px) + 'px'; fs *= 1.75; k = 1.25; }
@@ -139,12 +141,23 @@
   $('#cClose').onclick = () => $('#colors').close();
   $('#colors').addEventListener('click', e => { if (e.target.id === 'colors') e.target.close(); });
   $('#colors').addEventListener('close', () => { if (document.activeElement) document.activeElement.blur(); });
+  // The old terminal is green and has no color setup. The PC comes later and unlocks it.
+  let now = '';
+  function machine() {
+    const s = M.S || A.saved(), kind = !s || s.pc === false ? 'terminal' : s.pc === true ? 'pc' : 'early'; // early: games saved before the PC existed
+    if (kind === now) return;
+    const moved = now && now !== 'pc' && kind === 'pc' && A.scr === 'NEWPC'; now = kind;
+    document.body.classList.toggle('pc', kind === 'pc'); $('#bColor').hidden = kind === 'terminal';
+    color(kind === 'terminal' ? { bg: PRE[0][1], fg: PRE[0][2], one: false } : moved && !pref.get('colors', '') ? { bg: PRE[1][1], fg: PRE[1][2], one: false } : savedLook());
+    if (moved) { if (!pref.get('colors', '')) pref.set('colors', JSON.stringify(look)); const c = $('.crt').classList; c.add('swap'); setTimeout(() => { c.remove('swap'); if (A.scr === 'NEWPC' && !$('#colors').open) $('#colors').showModal(); }, 1900); }
+    fit();
+  }
   function savedLook() { try { const c = JSON.parse(pref.get('colors', '')); if (/^#[0-9a-f]{6}$/i.test(c.bg) && /^#[0-9a-f]{6}$/i.test(c.fg)) return c; } catch (e) { /* none saved */ } const p = PRE[pref.get('color', 'green') === 'blue' ? 1 : 0]; return { bg: p[1], fg: p[2], one: false }; }
   $('#bSound').onclick = e => { mode = { on: 'surf', surf: 'off', off: 'on' }[mode]; pref.set('sound', mode); soundLabel(); sea(); play('enter'); e.currentTarget.blur(); };
   addEventListener('pointerdown', () => { if (mode === 'surf' && !surf) sea(); }, { once: true });
 
-  color(savedLook()); soundLabel();
+  soundLabel();
   A.hasSave = !!A.saved(); if (A.hasSave) A.user = A.saved().user || 'DESK';
-  T.mount($('#term')); A.draw(); T.focus(); T.paint(); setPad(pref.get('pad', coarse ? 'on' : 'off') === 'on'); fit(); render();
+  T.mount($('#term')); A.draw(); T.focus(); T.paint(); setPad(pref.get('pad', coarse ? 'on' : 'off') === 'on'); machine(); fit(); render();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
 })(globalThis);

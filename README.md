@@ -36,6 +36,8 @@ Everything can also be clicked or tapped, and there is an on-screen keyboard for
 
 ## Colors
 
+The game starts on a green terminal. After the first week head office swaps it for a PC, which unlocks colors. You can also buy the PC early for $900 in menu 12.
+
 The Colors button under the screen sets any background and any font color, or picks one of eight ready-made looks. Your choice is remembered.
 
 ## Files

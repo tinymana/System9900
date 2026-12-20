@@ -29,6 +29,7 @@
     { id: 'BLDG', name: 'FINISH TWO MORE 1-BEDROOMS', cost: 6500, does: 'ADDS UNITS 206 AND 207 AT PDC' },
     { id: 'LTL', name: 'CONTRACT: LAKE TIMBER LODGE', cost: 7500, does: '10 MORE UNITS UNDER RESORT LTL' },
     { id: 'SGR', name: 'CONTRACT: SAGUARO RIM VILLAS', cost: 14000, does: '12 MORE UNITS UNDER RESORT SGR' },
+    { id: 'PC', name: 'SWAP THE TERMINAL FOR A PC', cost: 900, does: 'PICK COLORS. FREE ON 06/08/01' },
   ];
 
   const THANKS = ['Perfect. You are a lifesaver.', 'That was fast!', 'Wonderful, thank you.', 'Great. See you soon.', 'Oh good, I was worried.', 'You should run the place.', 'Got it. Thanks so much.', 'Bless you. Have a good one.'];
