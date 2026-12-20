@@ -2,7 +2,9 @@
 
 A front desk game played on a green-screen terminal. It is June 2001 and you run reservations at a small timeshare resort. Guests call, fax and walk up. You fix it all with menu numbers and function keys.
 
-Open `index.html` in a browser. There is nothing to install or build.
+**Play it: https://tinymana.github.io/System9900/**
+
+Or open `index.html` in a browser. There is nothing to install or build.
 
 ## The job
 
