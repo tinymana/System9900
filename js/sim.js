@@ -99,7 +99,7 @@
   function newWeek(r, type, unit, wkno) {
     const u = unit || (pick(r.units.filter(q => q.type === type)) || pick(r.units)).u, want = pick(['RED', 'RED', 'RED', 'WHITE', 'BLUE']); let wk = wkno;
     if (!wk) for (let i = 0; i < 80; i++) { wk = int(1, 52); if (seasonOf(r.code, wk) === want) break; }
-    return { no: u + '-' + p2(wk), unit: u, wk, kind: unit ? 'FIXED' : 'FLOAT', type, season: seasonOf(r.code, wk), use: unit ? 'ANNUAL' : pick(['ANNUAL', 'ANNUAL', 'ANNUAL', 'ODD', 'EVEN']), st: 'OPEN', agree: !unit && rnd() < .12, escrow: 0 };
+    return { no: u + '-' + p2(wk), unit: u, wk, kind: unit ? 'FIXED' : 'FLOAT', type, season: seasonOf(r.code, wk), use: unit ? 'ANNUAL' : pick(['ANNUAL', 'ANNUAL', 'ANNUAL', 'ODD', 'EVEN']), st: 'OPEN', agree: rnd() < (unit ? .1 : .2), escrow: 0 };
   }
   const year = d => dt(d).getUTCFullYear();
   const cantUse = (r, w, arr) => w.use === 'ODD' && year(arr) % 2 === 0 ? 'ODD YEAR OWNER. NO WEEK IN ' + year(arr) : w.use === 'EVEN' && year(arr) % 2 ? 'EVEN YEAR OWNER. NO WEEK IN ' + year(arr)
@@ -272,6 +272,8 @@
     x.st = 'INH'; x.here = false; unitOf(r, u).st = 'OCCUPIED';
     if (f) { rate(-1.5); S.today.splits++; }
     if (x.rate) { earn('rent', owed(x)); x.paid = total(x); if (x.type === 'RNT') S.today.rn += x.n; }
+    const ow = x.code === 'RV' && x.owner && owner(r, x.owner), wk = ow && ow.weeks.find(w => w.res === x.id);
+    if (wk) { const share = cents(total(x) * .9); S.cash -= share; S.today.rent -= total(x); S.today.prog += cents(total(x) - share); wk.escrow = cents((wk.escrow || 0) + share); ownerNote(ow, 'RENTAL PROGRAM. RES ' + x.id + ' BROUGHT IN ' + usd(total(x)) + '. LESS 10%, ' + usd(share) + ' TO ESCROW'); }
     if (x.code === 'EX') earn('fees', 45);
     if (o) ownerNote(o, 'CHECKED IN UNIT ' + u + ' RES ' + x.id);
     S.today.ins++;
@@ -466,6 +468,11 @@
       const o = own(r, o => o.weeks.length === 1 && o.weeks[0].st === 'OPEN' && !o.bal && !r.res.some(x => x.owner === o.id)); if (!o) return null; const g = guest();
       return { via: 'note', title: 'Mail: recorded deed', who: o, acct: o.id, nw: g, next: S.nextAcct, text: `Recorded deed in the mail. Account ${o.id} ${o.last} sold ${o.weeks[0].no} to ${g.last}, ${g.first}.\n${g.addr}\n${g.city}\n${g.phone}` };
     },
+    // The owner never read the rental agreement.
+    ESCROW(r) {
+      const rv = w => w.st === 'RENTED' && !w.told && res(r, w.res), o = own(r, o => o.weeks.some(rv)); if (!o) return null; const w = o.weeks.find(rv), gross = total(res(r, w.res)), share = cents(gross * .9); w.told = true;
+      return { via: 'phone', who: o, acct: o.id, no: 'The agreement they signed gives the company 10%.', text: pick([`My week rented for ${usd(gross)} and my statement says ${usd(share)}. Where's the rest? Account ${o.id}.`, `You people are taking ${usd(gross - share)} out of my rental money! Nobody told me that. Account ${o.id}.`, `I signed the rental thing. Why am I short ${usd(gross - share)}? Account ${o.id}.`]) };
+    },
     NOTE(r) { const o = own(r, () => 1), n = pick([['late', 'we get in late, around eleven at night'], ['crib', 'we need a crib in the room'], ['ground floor', 'my knee is bad and we need the ground floor'], ['feather', 'no feather pillows, please'], ['dog', 'our neighbor lost a dog there last year and may call'], ['anniversary', 'it is our fiftieth anniversary']]); return { via: 'phone', who: o, acct: o.id, word: n[0], text: `Account ${o.id}. Put a note on there that ${n[1]}. Be sure it says "${n[0]}".` }; },
     CANCEL(r) { const x = shuffle(r.res.filter(x => x.st === 'RES' && x.arr > S.day + 1 && x.type === 'RNT' && !busyTicket(x.id)))[0]; return x && { via: 'phone', who: x, res: [x.id], text: pick([`Something came up. Please cancel ${x.id}.`, `We have to cancel. Number is ${x.id}. Sorry!`]) }; },
     REPAIR(r) {
@@ -503,6 +510,7 @@
   const CHECK = {
     RENTAL(r, t) { return match(r, t, t.want).why; },
     FLEX(r, t) { return match(r, t, t.want).why; },
+    ESCROW(r, t) { return owner(r, t.acct).notes.slice(t.had).some(n => !n.includes(' SYS ') && /10|AGREE/.test(n)) ? '' : '?'; },
     BONUS(r, t) { return t.no ? '?' : match(r, t, t.want).why; },
     DEPOSIT(r, t) { t.ok = t.list.map(g => { const x = res(r, g.res); return !live(x) || x.code === 'EV' || x.code === 'EX'; }); return t.ok.every(Boolean) ? '' : '?'; },
     DEED(r, t) {
@@ -543,6 +551,7 @@
     if (kind === 'REPAIR') t.from2 = t.from;
     if (kind === 'WRONGWEEK') t.was = res(r, t.res[0]).arr;
     if (kind === 'ADDRESS') { const o = owner(r, t.acct); t.old = [o.addr, o.city]; }
+    if (kind === 'ESCROW') t.had = owner(r, t.acct).notes.length;
     if (kind === 'NOTE') t.had = owner(r, t.acct).notes.length;
     t.who = { last: t.who.last, first: t.who.first };
     Object.assign(t, { id: S.nextTicket++, code, kind, from, at: S.min, real: Date.now(), why: '?', due: t.via === 'phone' ? S.min + int(130, 190) : 0 });
@@ -639,7 +648,7 @@
 
   // ---- staff ------------------------------------------------------------
   // Level 1 takes calls and check-ins, 2 adds exchanges and owner weeks, 3 adds room fixes and deeds.
-  const LEVEL = [['RENTAL', 'FLEX', 'PAYMENT', 'ADDRESS', 'NOTE', 'CANCEL', 'CONFIRM', 'AGREE', 'CHECKIN'], ['INBOUND', 'DEPOSIT', 'OWNERBOOK', 'BONUS', 'WRONGWEEK', 'BADRATE'], ['NOROOM', 'SPLIT', 'OVERBOOK', 'REPAIR', 'DEED']];
+  const LEVEL = [['RENTAL', 'FLEX', 'PAYMENT', 'ADDRESS', 'NOTE', 'CANCEL', 'CONFIRM', 'AGREE', 'CHECKIN', 'ESCROW'], ['INBOUND', 'DEPOSIT', 'OWNERBOOK', 'BONUS', 'WRONGWEEK', 'BADRATE'], ['NOROOM', 'SPLIT', 'OVERBOOK', 'REPAIR', 'DEED']];
   const JOBS = { DESK: ['counter', 'note', 'fax'], PHONES: ['phone', 'fax'] }, HIRE_AT = 8, SLIP = ['RENTAL', 'FLEX', 'BONUS', 'OWNERBOOK'];
   const canDo = (c, k) => LEVEL.slice(0, c.skill).some(l => l.includes(k));
   const wageOf = c => Math.round(45 + c.skill * 20 + c.care * 40);
@@ -683,7 +692,7 @@
   }
 
   // ---- the clock ---------------------------------------------------------
-  const KINDS = { RENTAL: 4, FLEX: 2, INBOUND: 1.5, DEPOSIT: 2.5, DEED: 1, NOROOM: 2, SPLIT: 4, OVERBOOK: 3, WRONGWEEK: 2.5, PAYMENT: 2, ADDRESS: 1.2, OWNERBOOK: 1.6, AGREE: 1, NOTE: 1.2, CANCEL: 1.6, REPAIR: 1.2, BONUS: 2, BADRATE: 1.6, CONFIRM: 1.6 };
+  const KINDS = { RENTAL: 4, FLEX: 2, INBOUND: 1.5, DEPOSIT: 2.5, DEED: 1, NOROOM: 2, SPLIT: 4, OVERBOOK: 3, WRONGWEEK: 2.5, PAYMENT: 2, ADDRESS: 1.2, OWNERBOOK: 1.6, AGREE: 1, NOTE: 1.2, CANCEL: 1.6, REPAIR: 1.2, BONUS: 2, BADRATE: 1.6, CONFIRM: 1.6, ESCROW: 1.4 };
   function vacancy(r) { let n = 0; for (const u of r.units) for (let d = 1; d < 26; d++) if (nightOpen(r, u.u, S.day + d)) n++; return n / r.units.length / 25; }
   function schedule() {
     S.sched = []; if (S.off) return;
@@ -807,13 +816,16 @@
     if (dt(S.day).getUTCMonth() === 0 && dt(S.day).getUTCDate() === 1) for (const code in S.resorts) { const r = R(code); for (const o of r.owners) for (const w of o.weeks) { const x = w.res && r.res.find(x => x.id === w.res && live(x)); if (!x) { w.st = 'OPEN'; w.res = 0; } if (w.escrow) { ownerNote(o, 'ESCROW CHECK MAILED ' + usd(w.escrow)); w.escrow = 0; } } } // a new use year
     S.today = blank(); S.events = []; S.lastRep = rep;
     for (const c of S.crew) { c.t = 0; c.busy = 0; }
-    if (S.day % 7 === 0) for (const code in S.resorts) { // the rental program: weeks owners gave us to rent this week
-      const r = R(code), cw = calWeek(S.day), fill = Math.min(1, .35 + .4 * demand(r) + rnd() * .2);
-      for (const o of r.owners) for (const w of o.weeks) if (!o.former && w.agree && w.st === 'OPEN' && w.wk === cw && !cantUse(r, w, S.day)) {
-        const gross = Math.round(rackOn(r, w.type, S.day) * 7 * fill); w.st = 'RENTED'; w.escrow = cents((w.escrow || 0) + gross * .6); earn('prog', cents(gross * .4));
-        ownerNote(o, 'RENTAL PROGRAM. ' + w.no + ' RENTED FOR ' + usd(gross) + '. OWNER SHARE ' + usd(gross * .6) + ' TO ESCROW');
+    if (S.day % 7 === 0) for (const code in S.resorts) { // the rental program books renters into owners' weeks three weeks out
+      const r = R(code), arr = S.day + 21, cw = calWeek(arr);
+      for (const o of r.owners) for (const w of o.weeks) if (!o.former && w.agree && w.st === 'OPEN' && w.wk === cw && !cantUse(r, w, arr)) {
+        const u = isFree(r, w.unit, arr, 7) && unitOf(r, w.unit) ? unitOf(r, w.unit) : freeUnits(r, w.type, arr, 7)[0];
+        if (!u || rnd() > Math.min(.95, .45 + .35 * demand(r))) { w.st = 'NOT RENTED'; ownerNote(o, 'RENTAL PROGRAM. NO RENTER FOR ' + w.no + ' THIS YEAR'); continue; }
+        const x = typed(r, { arr, n: 7, utype: w.type, unit: u.u, type: 'RNT', by: 'SYS', owner: o.id }); x.code = 'RV'; x.rate = rackOn(r, w.type, arr); x.paid = depositDue(r, x);
+        w.st = 'RENTED'; w.res = x.id; ownerNote(o, 'RENTAL PROGRAM. ' + w.no + ' RENTED, RES ' + x.id);
       }
-    } if (S.day % 7 === 0) S.apps = [applicant(), applicant(), applicant(), applicant()];
+    }
+    if (S.day % 7 === 0) S.apps = [applicant(), applicant(), applicant(), applicant()];
     for (const code in S.resorts) {
       const r = R(code);
       r.units.forEach(u => { if (u.st === 'DIRTY') u.st = 'CLEAN'; u.first = false; u.ooo = u.ooo.filter(o => o.from + o.n > S.day); }); r.work = 0;

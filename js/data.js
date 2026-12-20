@@ -68,6 +68,7 @@
     OWNERBOOK: ['Menu 13 and the account number (F2 finds a name).', 'D beside the floating week.', 'Enter the date, then 1 beside an open unit.', 'Type your initials and code, Enter.'],
     NOTE: ['Menu 13 and the account number.', 'N on the week line, then F1.', 'Your initials, your code, the note, Enter.'],
     CANCEL: ['Menu 1 and the reservation number.', '10 cancels it. Type 10 again to confirm.'],
+    ESCROW: ['Menu 13 and the account. O shows the rental, and N shows what it brought in.', 'The agreement gives the company 10%. Explain it, then F1 in N to note that you did.', 'Or tell them no. The agreement stands.'],
     BONUS: ['Menu 13 and the account number.', 'D beside any week, then the date and nights.', '2 beside an open unit books it as bonus time, half the nightly rate.'],
     BADRATE: ['Menu 1 and the reservation number.', '1, your initials and code, then type over the rate.'],
     CONFIRM: ['Menu 1 and the reservation number.', '2 to add the email address.', '3 to open the payment part. Confirmation 2 sends it by email.'],

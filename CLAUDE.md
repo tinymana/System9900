@@ -14,6 +14,7 @@ Plain HTML, CSS and scripts. No build step, no libraries. Open `index.html`.
 - Owner master: O is booking history, two lines a stay, and a typed reservation number opens it. N is notes history, and F1 inside N adds one. D checks availability (A also works), P payment, R rental agreement on file, T deed transfer.
 - A deed transfer opens a new account. The former owner keeps the old number, shows dim in search, and N and O still work.
 - Every owner has a room and week on file, floaters too. Odd and even year owners pay half every year. Seasons are red, white and blue. 52-week calendar.
+- Rental agreement: the company takes 10%. The rental shows on the owner's account, and owners call because they never read what they signed.
 - Green on black first. The PC and its colors come later in the game.
 
 ## Made up, safe to change
@@ -26,7 +27,7 @@ Menu 16. Staff work the queue with `autoSolve()` in `js/sim.js`, the same solver
 
 ## Money
 
-Unlocks at Desk Supervisor. Each resort's base rate times its season % (red, white, blue) is the rack rate for that week; renters expect more in red weeks. Owner weeks with a rental agreement are rented by the resort in their week: 40% to the company, 60% to the owner's escrow, mailed at the new year. `S.hist` keeps one line a day for the monthly report (menu 17).
+Unlocks at Desk Supervisor. Each resort's base rate times its season % (red, white, blue) is the rack rate for that week; renters expect more in red weeks. Owner weeks with a rental agreement get a real renter booked three weeks ahead, code RV, on the owner's account. The company keeps 10% and 90% goes to escrow, mailed at the new year. Owners call to complain because they never read the agreement (remembered). `S.hist` keeps one line a day for the monthly report (menu 17).
 
 ## Working on it
 

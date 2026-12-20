@@ -13,7 +13,7 @@ for (let g = 1; g <= games; g++) {
     for (const c in S.resorts) for (const x of S.resorts[c].res) { assert(x.rooms.length === x.n, 'room nights match'); if (x.st === 'INH' && M.end(x) === S.day) M.checkOut(S.resorts[c], x); }
     while (guard++ < 900) {
       const t = S.tickets.find(t => !t.crew && (tried[t.id] || 0) < (t.kind === 'CHECKIN' ? 40 : 2));
-      if (t) { if (!tried[t.id]) kinds[t.kind] = (kinds[t.kind] || 0) + 1; tried[t.id] = (tried[t.id] || 0) + 1; total++; solve(t); M.trip(3); const left = S.tickets.includes(t); if (left && tried[t.id] === 2 && t.kind !== 'CHECKIN') { stuck[t.kind] = (stuck[t.kind] || 0) + 1; if (process.argv[3]) console.log(g, d, t.kind, t.why, t.text, t.res); } M.trip(6); }
+      if (t) { if (!tried[t.id]) kinds[t.kind] = (kinds[t.kind] || 0) + 1; tried[t.id] = (tried[t.id] || 0) + 1; total++; solve(t); M.trip(3); const left = S.tickets.includes(t); if (left && tried[t.id] === 2 && M.CANSAYNO.includes(t.kind)) { M.decline(t); if (M.S.last.full) continue; } if (left && tried[t.id] === 2 && t.kind !== 'CHECKIN') { stuck[t.kind] = (stuck[t.kind] || 0) + 1; if (process.argv[3]) console.log(g, d, t.kind, t.why, t.text, t.res); } M.trip(6); }
       else if (S.min >= M.CLOSE) break; else if (S.tickets.length) M.trip(15); else M.wait();
     }
     per.push(S.total - n0);
@@ -30,7 +30,7 @@ while (!M.yearDue()) {
   worked++; const left = 52 - Math.floor(M.S.day / 7); if (left > 0) { const o = M.takeOff(Math.min(left, worked % 2 ? 4 : 5)); assert(Number.isFinite(o.cash)); if (process.argv[3]) console.log(M.fmt(M.S.day), M.calWeek(M.S.day), o); }
   for (const x of M.R().res) if (x.st === 'INH') assert(x.arr <= M.S.day && M.end(x) >= M.S.day - 1, 'in house makes sense');
 }
-const progTotal = M.S.hist.reduce((n, x) => n + x.prog, 0); assert(progTotal > 0, 'rental program pays'); assert(M.S.hist.every(x => Number.isFinite(x.rent + x.cost)));
+const progTotal = M.S.hist.reduce((n, x) => n + x.prog, 0); assert(progTotal > 0, 'rental program pays'); assert(Object.values(M.S.resorts).some(r => r.past.some(x => x.code === 'RV' && x.owner)), 'rentals land on owner accounts'); assert(M.S.hist.every(x => Number.isFinite(x.rent + x.cost)));
 console.log({ progTotal: Math.round(progTotal), worked, points: M.S.points, rank: M.rankAt(M.S.points), owners: M.R().owners.length, saveKB: kb(), rating: M.S.rating, cash: Math.round(M.S.cash) });
 assert.equal(M.S.day, 364); assert(worked >= 9 && worked <= 11); assert(kb() < 1500);
 // Staff: hire everyone who applied, then leave the desk to them for two weeks.

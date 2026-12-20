@@ -532,7 +532,7 @@
         row(13, [[2, 'Opt', 'w'], [7, 'Interval', 'w'], [18, 'Use', 'w'], [26, 'Years', 'w'], [34, 'Season', 'w'], [42, 'Type', 'w'], [49, 'This year', 'w'], [68, 'Rental', 'w']]);
         list(c, o.weeks.length ? o.weeks : [{ gone: true, no: sold ? sold.no : '-' }], 14, 5, (w, rr, id) => {
           T.field(id, rr, 3, 1); if (w.gone) return row(rr, [[7, w.no, 'd'], [18, 'SOLD', 'd']]);
-          const x = w.st === 'BOOKED' && M.res(r, w.res), no = w.st === 'OPEN' && w.use !== 'ANNUAL' && (w.use === 'ODD') !== (M.year(M.S.day) % 2 === 1); row(rr, [[7, w.no, 'y'], [18, w.kind], [26, w.use], [34, w.season, seas[w.season]], [42, w.type], [49, x ? (x.code === 'EV' || x.code === 'EX' ? 'EXCHANGED' : 'BOOKED') : no ? 'NOT THEIR YEAR' : w.st, x ? 'g' : no ? 'y' : 'w'], [68, w.agree ? 'YES' : 'NO']]); if (x) T.put(rr, 59, w.res, 'y', () => A.run(() => open(w.res)));
+          const x = (w.st === 'BOOKED' || w.st === 'RENTED') && w.res && M.res(r, w.res), no = w.st === 'OPEN' && w.use !== 'ANNUAL' && (w.use === 'ODD') !== (M.year(M.S.day) % 2 === 1); row(rr, [[7, w.no, 'y'], [18, w.kind], [26, w.use], [34, w.season, seas[w.season]], [42, w.type], [49, x ? (x.code === 'EV' || x.code === 'EX' ? 'EXCHANGED' : x.code === 'RV' ? 'RENTED' : 'BOOKED') : no ? 'NOT THEIR YEAR' : w.st, x ? 'g' : no ? 'y' : 'w'], [68, w.agree ? 'YES' : 'NO']]); if (x) T.put(rr, 59, w.res, 'y', () => A.run(() => open(w.res)));
         });
       },
       enter(v, c) {
