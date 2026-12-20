@@ -123,11 +123,11 @@
     const days = D.RESORTS[r.code].bonus; if (code === 'BT' && arr - M.S.day > days && !(x && x.arr === arr)) return A.err('BONUS TIME OPENS ' + days + ' DAYS AHEAD AT ' + r.code, 'arr');
     if (x && code === 'RT' && arr !== x.arr) { const w = M.owner(r, own).weeks.find(w => w.res === x.id), no = w && M.cantUse(r, w, arr); if (no) return A.err(no, 'arr'); }
     const auto = !v.rate || (v.rate === String(was.rate || '') && (code !== was.code || t !== was.utype));
-    return { by, type, code, arr, n, utype: t, conf: cf, owner: own, rate: auto ? M.rateFor(r, code, t) : M.cents(+v.rate || 0) };
+    return { by, type, code, arr, n, utype: t, conf: cf, owner: own, rate: auto ? M.rateFor(r, code, t, arr) : M.cents(+v.rate || 0) };
   }
 
   const MENU = [[1, 'Search by Reservation Number', 'FIND'], [2, 'New Reservation', 'BOOK', { type: 'RNT', pre: { refer: 'RENT', code: 'RR' } }], [3, 'Exchange Inbounds  (RCI / II / Other)', 'INB'], [4, 'Room Control Chart', 'CHART'], [5, 'Availability Search', 'AVAIL'],
-    [6, 'Out of Order Units', 'OOO'], [7, 'Departures and In House', 'INHOUSE'], [8, 'Search by Arrival Date', 'ARR'], [9, 'Exception Report', 'EXC'], [10, 'Resort Guide and Rates', 'RATES'], [11, 'Housekeeping', 'HK'], [12, 'Company and Improvements', 'CO'], [13, 'Owner Master Record', 'ACCT'], [14, 'Message Queue', 'MSGS'], [15, 'Night Audit  (End of Day)', 'AUDIT'], [16, 'Staff', 'STAFF']];
+    [6, 'Out of Order Units', 'OOO'], [7, 'Departures and In House', 'INHOUSE'], [8, 'Search by Arrival Date', 'ARR'], [9, 'Exception Report', 'EXC'], [10, 'Resort Guide and Rates', 'RATES'], [11, 'Housekeeping', 'HK'], [12, 'Company and Improvements', 'CO'], [13, 'Owner Master Record', 'ACCT'], [14, 'Message Queue', 'MSGS'], [15, 'Night Audit  (End of Day)', 'AUDIT'], [16, 'Staff', 'STAFF'], [17, 'Monthly Report', 'MONTH']];
 
   const SCR = {
     SIGN: {
@@ -152,7 +152,7 @@
     MENU: {
       title: 'Main Front Desk Menu',
       draw() {
-        MENU.forEach(([n, t], i) => { T.right(4 + i, 5, n, 'w', () => A.run(() => pickMenu(String(n)))); T.put(4 + i, 7, t, 'g', () => A.run(() => pickMenu(String(n)))); });
+        MENU.forEach(([n, t], i) => { T.right(3 + i, 5, n, 'w', () => A.run(() => pickMenu(String(n)))); T.put(3 + i, 7, t, 'g', () => A.run(() => pickMenu(String(n)))); });
         const S = M.S, r = R(), b = (i, l, v, a) => { T.put(6 + i, 53, l, 't'); T.right(6 + i, 78, v, a || 'w'); };
         const due = r.res.filter(x => x.arr === S.day && M.coming(x)), ih = r.res.filter(x => x.st === 'INH'), ex = M.exceptions(r).length, dirty = r.units.filter(u => u.st === 'DIRTY').length;
         T.put(4, 53, 'TODAY AT ' + r.code, 'y');
@@ -477,14 +477,15 @@
     RATES: {
       title: 'Resort Guide and Rates',
       draw() {
-        const r = R(), g = D.RESORTS[r.code], d = M.demand(r), span = l => l.map(([a, b]) => a + '-' + b).join(', ');
-        row(4, [[2, 'Rack rates', 'w'], [32, 'Renters expect', 'w'], [52, 'Rental calls', 't'], [66, d > 1.4 ? 'NONSTOP' : d > .85 ? 'STEADY' : d > .5 ? 'SLOW' : 'VERY SLOW', d > .85 ? 'g' : 'y']]);
-        D.TYPES.forEach((t, i) => { const n = r.units.filter(u => u.type === t).length; if (!n) return; T.put(5 + i, 2, { ST: 'ST  STUDIO', '1B': '1B  1-BEDROOM', '2B': '2B  2-BEDROOM' }[t]); T.put(5 + i, 20, '$', 't'); T.field('r' + t, 5 + i, 22, 3, r.rates[t], 'num'); T.put(5 + i, 32, 'ABOUT $' + M.worth(t), 't'); T.put(5 + i, 52, n + ' UNITS', 'b'); });
+        const r = R(), g = D.RESORTS[r.code], d = M.demand(r), span = l => l.map(([a, b]) => a + '-' + b).join(', '), pct = r.spct || M.SPCT, boss = (M.S.points || 0) >= M.MONEY_AT, now = M.seasonAt(r, M.S.day + 10);
+        row(4, [[2, 'Base rate', 'w'], [30, 'Red', 'r'], [38, 'White', 'w'], [46, 'Blue', 'b'], [55, 'Renters expect', 'w']]);
+        D.TYPES.forEach((t, i) => { const n = r.units.filter(u => u.type === t).length; if (!n) return; T.put(5 + i, 2, { ST: 'ST  STUDIO', '1B': '1B  1-BEDROOM', '2B': '2B  2-BEDROOM' }[t]); T.put(5 + i, 20, '$', 't'); T.field('r' + t, 5 + i, 22, 3, r.rates[t], 'num'); ['RED', 'WHITE', 'BLUE'].forEach((s, k) => T.put(5 + i, 30 + k * 8, '$' + Math.round(r.rates[t] * pct[s] / 100), s === now ? 'w' : 'g')); T.put(5 + i, 55, 'ABOUT $' + M.worth(t, M.S.day + 10, r.code) + ' NOW', 't'); });
+        T.put(8, 2, 'Season %', 't'); ['RED', 'WHITE', 'BLUE'].forEach((s, k) => boss ? T.field('p' + s, 8, 30 + k * 8, 3, pct[s], 'num') : T.put(8, 30 + k * 8, pct[s] + '%', 'b')); T.put(8, 55, 'Calls', 't'); T.put(8, 62, d > 1.4 ? 'NONSTOP' : d > .85 ? 'STEADY' : d > .5 ? 'SLOW' : 'VERY SLOW', d > .85 ? 'g' : 'y');
         const l = (rr, t, v, a) => show(rr, 2, t, 18, v, a); l(9, 'Deposit', g.dep ? 'FIRST NIGHT' : 'NONE'); l(10, 'Cancel by', g.hours + ' HOURS BEFORE ARRIVAL, OR THE DEPOSIT IS KEPT'); l(11, 'Room blocking', g.blocks ? 'BLOCK A ROOM WHEN YOU BOOK' : 'DO NOT BLOCK. THE RESORT GIVES OUT ITS OWN ROOMS');
         l(12, 'Owner weeks', '7 NIGHTS. FLOATERS BOOK THEIR OWN SEASON OR A LOWER ONE'); l(13, 'Bonus time', 'UP TO ' + g.bonus + ' DAYS AHEAD, HALF OF RACK'); l(14, 'Seasons by week', 'RED ' + span(g.red), 'r'); T.put(14, 44, 'WHITE ' + span(g.white), 'w'); T.put(14, 66, 'BLUE THE REST', 'b');
-        T.put(16, 2, 'Who gets which rental code', 'w'); D.RATEFOR.forEach(([k, t], i) => { const rr = 17 + i % 3, cc = i < 3 ? 2 : 42; T.put(rr, cc, k, 'w'); T.put(rr, cc + 4, Math.round(D.CODES[k].f * 100) + '%', 't'); T.put(rr, cc + 10, t); }); T.put(21, 2, 'New rates apply to new bookings. Charge more and fewer people call.', 'b');
+        T.put(16, 2, 'Who gets which rental code', 'w'); D.RATEFOR.forEach(([k, t], i) => { const rr = 17 + i % 3, cc = i < 3 ? 2 : 42; T.put(rr, cc, k, 'w'); T.put(rr, cc + 4, Math.round(D.CODES[k].f * 100) + '%', 't'); T.put(rr, cc + 10, t); }); T.put(21, 2, (boss ? 'Season % sets the rate in red, white and blue weeks. ' : 'Season pricing opens at Desk Supervisor. ') + 'Charge more, fewer call.', 'b');
       },
-      enter(v) { const r = R(); for (const t of D.TYPES) if (v['r' + t] != null) { const n = +v['r' + t]; if (n < 20) return A.err('RATE IS TOO LOW', 'r' + t); r.rates[t] = n; } A.say('RATES SAVED FOR ' + r.code); },
+      enter(v) { const r = R(); for (const t of D.TYPES) if (v['r' + t] != null) { const n = +v['r' + t]; if (n < 20) return A.err('RATE IS TOO LOW', 'r' + t); r.rates[t] = n; } for (const k of ['RED', 'WHITE', 'BLUE']) if (v['p' + k] != null) { const n = +v['p' + k]; if (n < 30 || n > 300) return A.err('SEASON % IS 30 TO 300', 'p' + k); (r.spct = r.spct || { ...M.SPCT })[k] = n; } A.say('RATES SAVED FOR ' + r.code); },
     },
 
     HK: {
@@ -541,7 +542,7 @@
         if (k === 'N') return A.go('NOTES', { id: o.id }); if (k === 'O') return A.go('HIST', { id: o.id }); if (w.gone) return A.err('FORMER OWNER. N AND O STILL WORK', f);
         if (k === 'P') return o.bal ? A.go('PAY', { id: o.id }) : A.err('NOTHING IS OWED ON THIS ACCOUNT', f);
         if (k === 'D' || k === 'A') { const own = w.st === 'OPEN' && !w.agree; return A.go('AVAIL', { owner: o.id, wk: i, type: w.type, n: own ? 7 : 2, own }); }
-        if (k === 'R') { if (!w.agree && w.st !== 'OPEN') return A.err('THAT WEEK IS ALREADY BOOKED', f); w.agree = !w.agree; M.ownerNote(o, 'RENTAL AGREEMENT ' + (w.agree ? 'ON FILE FOR ' : 'REMOVED FROM ') + w.no); return A.say(w.agree ? 'SIGNED RENTAL AGREEMENT IS ON FILE FOR ' + w.no : 'RENTAL AGREEMENT REMOVED FROM ' + w.no); }
+        if (k === 'R') { if (w.st === 'RENTED') return A.err('ALREADY RENTED THIS YEAR. ' + usd(w.escrow) + ' IN ESCROW', f); if (!w.agree && w.st !== 'OPEN') return A.err('THAT WEEK IS ALREADY BOOKED', f); w.agree = !w.agree; M.ownerNote(o, 'RENTAL AGREEMENT ' + (w.agree ? 'ON FILE FOR ' : 'REMOVED FROM ') + w.no); return A.say(w.agree ? 'SIGNED RENTAL AGREEMENT IS ON FILE FOR ' + w.no : 'RENTAL AGREEMENT REMOVED FROM ' + w.no); }
         if (k === 'T') return w.st === 'OPEN' ? A.go('DEED', { id: o.id, wk: i }) : A.err('THAT WEEK HAS A RESERVATION. FINISH IT FIRST', f);
         A.err('USE N, O, D, P, R OR T', f);
       },
@@ -612,6 +613,26 @@
       },
     },
 
+    MONTH: {
+      title: 'Monthly Report',
+      draw(c) {
+        const S = M.S; if ((S.points || 0) < M.MONEY_AT) { T.put(5, 4, 'The monthly report opens when you make Desk Supervisor.', 'y'); T.put(7, 4, 'You have ' + (S.points || 0) + ' career points. Desk Supervisor takes ' + M.MONEY_AT + '.', 'b'); return; }
+        const now = M.dt(S.day), m = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + (c.m || 0), 1)), key = d => { const x = M.dt(d); return x.getUTCFullYear() * 12 + x.getUTCMonth(); };
+        const k = m.getUTCFullYear() * 12 + m.getUTCMonth(), h = (S.hist || []).filter(x => key(x.d) === k), sum = f => h.reduce((n, x) => n + (f(x) || 0), 0), cap = sum(x => Object.values(x.occ).reduce((n, o) => n + o[1], 0)), used = sum(x => Object.values(x.occ).reduce((n, o) => n + o[0], 0));
+        T.put(3, 2, m.toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }).toUpperCase() + (h.length ? '   ' + h.length + ' DAYS CLOSED' : '   NO DAYS CLOSED YET'), 'y');
+        const rent = sum(x => x.rent), rn = sum(x => x.rn), inn = rent + sum(x => x.fees) + sum(x => x.maint) + sum(x => x.prog) + sum(x => x.bonus), out = sum(x => x.cost), m2 = (r, l, n, a) => { lead(r, 2, l, 26); T.right(r, 40, usd(n), a || (n < 0 ? 'r' : 'g')); }, k2 = (r, l, n, a) => { lead(r, 45, l, 22); T.right(r, 78, n, a || 'w'); };
+        m2(5, 'Rentals', rent); m2(6, 'Exchange fees', sum(x => x.fees)); m2(7, 'Maintenance fees', sum(x => x.maint)); m2(8, 'Rental program', sum(x => x.prog)); m2(9, 'Service bonus', sum(x => x.bonus)); m2(10, 'Costs', -out); m2(12, 'Net', inn - out, inn - out < 0 ? 'r' : 'w');
+        k2(5, 'Occupancy', cap ? Math.round(used / cap * 100) + '%' : '-'); k2(6, 'Rental nights', rn); k2(7, 'Average rate', rn ? usd(rent / rn) : '-'); k2(8, 'Rent per unit night', cap ? usd(rent / cap) : '-');
+        Object.keys(S.resorts).forEach((code, i) => { const a = sum(x => x.occ[code] && x.occ[code][0]), b = sum(x => x.occ[code] && x.occ[code][1]); k2(10 + i, code + ' occupancy', b ? Math.round(a / b * 100) + '%' : '-'); });
+        T.put(14, 2, 'Last eight weeks at ' + S.cur, 'w'); const wk = Math.floor(S.day / 7);
+        for (let i = 0; i < 8; i++) { const w = wk - 7 + i, l = (S.hist || []).filter(x => Math.floor(x.d / 7) === w), a = l.reduce((n, x) => n + (x.occ[S.cur] ? x.occ[S.cur][0] : 0), 0), b = l.reduce((n, x) => n + (x.occ[S.cur] ? x.occ[S.cur][1] : 0), 0), p = b ? a / b : 0, rr = 15 + (i % 4), cc = i < 4 ? 2 : 41;
+          T.put(rr, cc, 'WK ' + String(M.calWeek(w * 7)).padStart(2), 't'); if (!b) { T.put(rr, cc + 7, '-', 'b'); continue; } T.put(rr, cc + 7, '\u2588'.repeat(Math.round(p * 22)), p > .8 ? 'g' : p > .55 ? 'y' : 'r'); T.put(rr, cc + 7 + Math.round(p * 22), '\u2591'.repeat(22 - Math.round(p * 22)), 'b'); T.put(rr, cc + 31, Math.round(p * 100) + '%', 'w'); }
+        T.put(20, 2, 'Money is for the whole company. Occupancy is counted at the night audit.', 'b');
+      },
+      enter() { A.back(); },
+      keys: c => ({ F7: ['Month before', () => { c.m = (c.m || 0) - 1; }], F8: ['Month after', () => { c.m = Math.min(0, (c.m || 0) + 1); }] }),
+    },
+
     MSGS: {
       title: 'Message Queue',
       draw(c) {
@@ -638,8 +659,8 @@
       draw(c) {
         const q = c.rep || M.S.lastRep; T.put(1, 2, 'SYS9900', 'b'); T.mid(1, 'DAILY REPORT', 'w'); T.right(1, 79, dow(q.day) + ' ' + fmt(q.day), 't');
         const m = (r, l, n, a) => { lead(r, 2, l, 26); T.right(r, 40, usd(n), a || (n < 0 ? 'r' : 'g')); }, k = (r, l, n, a) => { lead(r, 45, l, 24); T.right(r, 78, n, a || 'w'); };
-        T.put(3, 2, 'MONEY', 'y'); m(4, 'Rentals', q.rent); m(5, 'Exchange fees', q.fees); m(6, 'Maintenance fees', q.maint); m(7, 'Service bonus', q.bonus); let r = 8; q.cost.forEach(([l, n]) => m(r++, l[0] + l.slice(1).toLowerCase(), -n)); if (q.spent) m(r++, 'Improvements', -q.spent);
-        const net = q.rent + q.fees + q.maint + q.bonus - q.spent - q.cost.reduce((s, x) => s + x[1], 0); m(r + 1, 'Net for the day', net, net < 0 ? 'r' : 'w'); if (q.board) m(r + 2, 'Board bonus', q.board.b); if (q.loan) m(r + 3, 'Loan from the board', q.loan, 'y'); m(r + 4, 'Cash on hand', q.cash, 'w');
+        T.put(3, 2, 'MONEY', 'y'); m(4, 'Rentals', q.rent); m(5, 'Exchange fees', q.fees); m(6, 'Maintenance fees', q.maint); m(7, 'Service bonus', q.bonus); let r = 8; if (q.prog) m(r++, 'Rental program', q.prog); q.cost.forEach(([l, n]) => m(r++, l[0] + l.slice(1).toLowerCase(), -n)); if (q.spent) m(r++, 'Improvements', -q.spent);
+        const net = q.rent + q.fees + q.maint + (q.prog || 0) + q.bonus - q.spent - q.cost.reduce((s, x) => s + x[1], 0); m(r + 1, 'Net for the day', net, net < 0 ? 'r' : 'w'); if (q.board) m(r + 2, 'Board bonus', q.board.b); if (q.loan) m(r + 3, 'Loan from the board', q.loan, 'y'); m(r + 4, 'Cash on hand', q.cash, 'w');
         T.put(3, 45, 'DESK', 'y'); k(4, 'Messages handled', q.done); k(5, 'Messages lost', q.lost + q.missed, q.lost + q.missed ? 'r' : 'w'); k(6, 'Checked in', q.ins); k(7, 'Turned away', q.walked, q.walked ? 'r' : 'w'); k(8, 'Moved rooms mid-stay', q.splits, q.splits ? 'r' : 'w'); k(11, 'Done by your staff', q.crew || 0); k(9, 'Trips to the host', q.trips); if (q.occ.length === 1) k(10, 'Occupancy', q.occ[0]); else { T.put(10, 45, 'Occupancy', 't'); T.right(10, 78, q.occ.join(' '), 'w'); }
         k(12, 'Guest rating', q.rating.toFixed(1)); const ch = Math.round((q.rating - q.start) * 10) / 10; k(13, 'Change today', (ch >= 0 ? '+' : '') + ch, ch < 0 ? 'r' : 'g');
         if (q.board) T.mid(19, 'THE BOARD GRADED YOUR WEEK:  ' + q.board.g, 'yR');
@@ -724,7 +745,7 @@
     if (n === 1 && w[1]) { const x = getRes(w[1], 'cmd'); return x && open(x.id); }
     if (n === 13 && w[1]) { const o = M.owner(R(), w[1]); return o ? A.go('OWNER', { id: o.id }) : A.err('ACCOUNT ' + w[1] + ' NOT FOUND AT ' + R().code, 'cmd'); }
     if (/^\d{5}$/.test(w[0])) { const x = getRes(w[0], 'cmd'); return x && open(x.id); }
-    const m = MENU.find(x => x[0] === n); if (!m) return A.err('PICK A NUMBER FROM 1 TO 16', 'cmd');
+    const m = MENU.find(x => x[0] === n); if (!m) return A.err('PICK A NUMBER FROM 1 TO 17', 'cmd');
     const c = { ...(m[3] || {}) }, d = w[1] && parse(w[1]);
     if (d != null && d !== undefined && w[1]) { if (n === 4 || n === 5) c.from = d; if (n === 8) c.day = d; }
     A.go(m[2], c);

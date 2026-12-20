@@ -24,6 +24,10 @@ Resort names, prices, seasons, deposits, cutoffs, bonus time windows, R2 to R5 p
 
 Menu 16. Staff work the queue with `autoSolve()` in `js/sim.js`, the same solver the tests use. Their accuracy decides how often a job goes wrong; the night clerk's accuracy decides how many overnight mistakes appear. Dale is the night clerk at PDC and can be let go.
 
+## Money
+
+Unlocks at Desk Supervisor. Each resort's base rate times its season % (red, white, blue) is the rack rate for that week; renters expect more in red weeks. Owner weeks with a rental agreement are rented by the resort in their week: 40% to the company, 60% to the owner's escrow, mailed at the new year. `S.hist` keeps one line a day for the monthly report (menu 17).
+
 ## Working on it
 
 - `js/sim.js` holds the rules and never touches the page. `js/screens.js` holds every screen. `js/data.js` holds names, codes, resorts and how-to text.

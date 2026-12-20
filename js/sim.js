@@ -83,11 +83,11 @@
   function typed(r, f) {
     const x = addRes(r, { ...guest(), conf: f.type === 'RNT' || f.type === 'OWN' ? '' : conf(f.type), confirm: pick(['0', '1', '1', '2']), ...f });
     if (x.confirm === '2' && !x.email) x.confirm = '1';
-    if (x.type === 'RNT') { x.code = x.n >= 7 ? 'R2' : pick(['RR', 'RR', 'RR', 'R1']); x.rate = rateFor(r, x.code, x.utype); x.card = newCard(); x.paid = depositDue(r, x); }
+    if (x.type === 'RNT') { x.code = x.n >= 7 ? 'R2' : pick(['RR', 'RR', 'RR', 'R1']); x.rate = rateFor(r, x.code, x.utype, x.arr); x.card = newCard(); x.paid = depositDue(r, x); }
     return x;
   }
   const cents = n => Math.round(n * 100) / 100;
-  const rateFor = (r, code, type) => cents(r.rates[type] * D.CODES[code].f);
+  const rateFor = (r, code, type, d) => cents((d == null ? r.rates[type] : rackOn(r, type, d)) * D.CODES[code].f);
   const total = x => cents(x.rate * x.n), owed = x => cents(total(x) - x.paid);
   const depositDue = (r, x) => cents(Math.min(total(x), x.rate * D.RESORTS[r.code].dep));
   const lastCancel = (r, x) => x.arr - Math.ceil(D.RESORTS[r.code].hours / 24);
@@ -99,7 +99,7 @@
   function newWeek(r, type, unit, wkno) {
     const u = unit || (pick(r.units.filter(q => q.type === type)) || pick(r.units)).u, want = pick(['RED', 'RED', 'RED', 'WHITE', 'BLUE']); let wk = wkno;
     if (!wk) for (let i = 0; i < 80; i++) { wk = int(1, 52); if (seasonOf(r.code, wk) === want) break; }
-    return { no: u + '-' + p2(wk), unit: u, wk, kind: unit ? 'FIXED' : 'FLOAT', type, season: seasonOf(r.code, wk), use: unit ? 'ANNUAL' : pick(['ANNUAL', 'ANNUAL', 'ANNUAL', 'ODD', 'EVEN']), st: 'OPEN', agree: false, escrow: 0 };
+    return { no: u + '-' + p2(wk), unit: u, wk, kind: unit ? 'FIXED' : 'FLOAT', type, season: seasonOf(r.code, wk), use: unit ? 'ANNUAL' : pick(['ANNUAL', 'ANNUAL', 'ANNUAL', 'ODD', 'EVEN']), st: 'OPEN', agree: !unit && rnd() < .12, escrow: 0 };
   }
   const year = d => dt(d).getUTCFullYear();
   const cantUse = (r, w, arr) => w.use === 'ODD' && year(arr) % 2 === 0 ? 'ODD YEAR OWNER. NO WEEK IN ' + year(arr) : w.use === 'EVEN' && year(arr) % 2 ? 'EVEN YEAR OWNER. NO WEEK IN ' + year(arr)
@@ -271,7 +271,7 @@
     if (f && !force) return x.id + ' CHANGES ROOMS MID-STAY. F8 TO CHECK IN ANYWAY';
     x.st = 'INH'; x.here = false; unitOf(r, u).st = 'OCCUPIED';
     if (f) { rate(-1.5); S.today.splits++; }
-    if (x.rate) { earn('rent', owed(x)); x.paid = total(x); }
+    if (x.rate) { earn('rent', owed(x)); x.paid = total(x); if (x.type === 'RNT') S.today.rn += x.n; }
     if (x.code === 'EX') earn('fees', 45);
     if (o) ownerNote(o, 'CHECKED IN UNIT ' + u + ' RES ' + x.id);
     S.today.ins++;
@@ -287,7 +287,7 @@
     if (f.arr < S.day) return { err: 'ARRIVAL DATE IS IN THE PAST' };
     const x = { ...f, st: 'RES', rooms: Array(f.n).fill(0) }, u = f.unit; delete x.unit;
     if (u) { const e = block(r, x, u); if (e) return { err: e }; } else if (!D.RESORTS[r.code].blocks) { const e = autoRoom(r, x); if (e) return { err: e }; }
-    const y = addRes(r, { ...x, mine: true }); if (f.rate == null) y.rate = rateFor(r, y.code, y.utype);
+    const y = addRes(r, { ...x, mine: true }); if (f.rate == null) y.rate = rateFor(r, y.code, y.utype, y.arr);
     const due = depositDue(r, y); if (due && y.card.c4) { y.paid = due; earn('rent', due); }
     return { x: y };
   }
@@ -327,13 +327,17 @@
   function rate(n) { if (n > 0) n *= Math.min(1, (101 - S.rating) / 24); S.rating = Math.max(5, Math.min(100, Math.round((S.rating + n) * 10) / 10)); }
 
   // Renters compare your rate with what the place is worth to them.
-  function worth(type) {
-    const m = dt(S.day).getUTCMonth(), season = m >= 5 && m <= 7 ? 1.15 : m === 11 || m <= 2 ? .95 : 1;
+  // Season pricing: each resort charges a share of its base rate in red, white and blue weeks.
+  const SFAC = { RED: 1.2, WHITE: 1, BLUE: .8 }, SPCT = { RED: 115, WHITE: 100, BLUE: 85 }, MONEY_AT = 15;
+  const seasonAt = (r, d) => seasonOf(r.code, calWeek(d));
+  const rackOn = (r, type, d) => Math.round(r.rates[type] * (r.spct || SPCT)[seasonAt(r, d)] / 100);
+  function worth(type, d = S.day + 10, code = S.cur) {
+    const season = SFAC[seasonAt(R(code), d)];
     const q = 1 + (S.own.includes('DSL') ? .08 : 0) + (S.own.includes('POOL') ? .1 : 0);
     return Math.round(D.MARKET[type] * season * q * (.7 + S.rating / 230));
   }
   function demand(r) { // 1 is normal; 2 is the phone ringing off the hook
-    const a = D.TYPES.filter(t => r.units.some(u => u.type === t)).map(t => Math.pow(worth(t) / Math.max(20, r.rates[t]), 2));
+    const a = D.TYPES.filter(t => r.units.some(u => u.type === t)).map(t => Math.pow(worth(t, S.day + 10, r.code) / Math.max(20, rackOn(r, t, S.day + 10)), 2));
     return Math.max(.15, Math.min(2, a.reduce((s, x) => s + x, 0) / a.length));
   }
 
@@ -444,7 +448,7 @@
       return null;
     },
     BADRATE(r) {
-      const x = shuffle(r.res.filter(x => x.st === 'RES' && x.type === 'RNT' && x.arr > S.day + 1 && x.rate === rateFor(r, x.code, x.utype) && !busyTicket(x.id)))[0]; if (!x) return null;
+      const x = shuffle(r.res.filter(x => x.st === 'RES' && x.type === 'RNT' && x.arr > S.day + 1 && x.rate === rateFor(r, x.code, x.utype, x.arr) && !busyTicket(x.id)))[0]; if (!x) return null;
       const right = x.rate, w = String(Math.round(right)), off = pick([+(w[0] === '1' ? '2' + w.slice(1) : '1' + w), +(w.slice(0, -2) + w.slice(-1) + w.slice(-2, -1)), Math.round(right) + 100]); x.rate = off === right ? right + 50 : off; x.by = 'DAL';
       return { via: 'phone', who: x, res: [x.id], rate: right, was: x.rate, text: pick([`My confirmation ${x.id} says ${usd(x.rate)} a night. I was quoted ${usd(right)}!`, `Who typed this? ${x.id} shows ${usd(x.rate)} a night and Dale told me ${usd(right)}.`]) };
     },
@@ -491,7 +495,7 @@
     else if (x.utype !== w.utype) why = `${w.last} needs a ${D.TYPENAME[w.utype]}.`;
     else if (x.n !== w.n) why = `${w.last} is ${w.n} nights.`;
     else if (x.arr < w.lo || x.arr > w.hi) why = `${w.last} arrives ${w.lo === w.hi ? say(w.lo) : 'between ' + fmt(w.lo) + ' and ' + fmt(w.hi)}.`;
-    else if (w.code && x.rate > rateFor(r, w.code, w.utype) + .5 && x.code !== w.code) why = { R1: 'Don\'t I get the AAA rate?', R2: 'That isn\'t the rate for a whole week.', R3: 'She said owners\' friends get a better rate than that.', R4: 'Isn\'t there an employee rate?', BT: 'That isn\'t the bonus time rate.', VT: 'Vacation time is cheaper than that.' }[w.code] || 'That\'s more than you quoted.';
+    else if (w.code && x.rate > rateFor(r, w.code, w.utype, x.arr) + .5 && x.code !== w.code) why = { R1: 'Don\'t I get the AAA rate?', R2: 'That isn\'t the rate for a whole week.', R3: 'She said owners\' friends get a better rate than that.', R4: 'Isn\'t there an employee rate?', BT: 'That isn\'t the bonus time rate.', VT: 'Vacation time is cheaper than that.' }[w.code] || 'That\'s more than you quoted.';
     else if (w.code === 'BT' && x.code !== 'BT') why = 'I want to save my week. Book it as bonus time.';
     else why = roomSays(r, x);
     return { x, why };
@@ -761,7 +765,7 @@
   }
 
   // ---- night audit -------------------------------------------------------
-  const blank = () => ({ rent: 0, fees: 0, maint: 0, bonus: 0, spent: 0, done: 0, lost: 0, ins: 0, outs: 0, splits: 0, walked: 0, trips: 0, crew: 0, start: S.rating });
+  const blank = () => ({ rent: 0, fees: 0, maint: 0, bonus: 0, spent: 0, done: 0, lost: 0, ins: 0, outs: 0, splits: 0, walked: 0, trips: 0, crew: 0, prog: 0, rn: 0, start: S.rating });
   function audit() {
     const rep = { day: S.day, ...S.today, cost: [], occ: [] };
     let wages = 0, walk = 0, upkeep = 0;
@@ -797,10 +801,19 @@
     }
     if (S.cash < 0) { rep.loan = Math.ceil(-S.cash / 500) * 500 + 500; S.cash += rep.loan; rate(-4); }
     rep.rating = S.rating; rep.cash = S.cash;
+    const occ = {}; for (const code in S.resorts) { const r = R(code); occ[code] = [r.res.filter(x => x.st === 'INH').length, r.units.length]; }
+    (S.hist = S.hist || []).push({ d: S.day, rent: rep.rent, fees: rep.fees, maint: rep.maint, prog: rep.prog, bonus: rep.bonus, cost: rep.cost.reduce((n, c) => n + c[1], 0) + rep.spent, rn: rep.rn, occ }); if (S.hist.length > 450) S.hist.shift();
     S.day++; S.min = OPEN;
-    if (dt(S.day).getUTCMonth() === 0 && dt(S.day).getUTCDate() === 1) for (const code in S.resorts) { const r = R(code); for (const o of r.owners) for (const w of o.weeks) { const x = w.res && r.res.find(x => x.id === w.res && live(x)); if (!x) { w.st = 'OPEN'; w.res = 0; } } } // a new use year
+    if (dt(S.day).getUTCMonth() === 0 && dt(S.day).getUTCDate() === 1) for (const code in S.resorts) { const r = R(code); for (const o of r.owners) for (const w of o.weeks) { const x = w.res && r.res.find(x => x.id === w.res && live(x)); if (!x) { w.st = 'OPEN'; w.res = 0; } if (w.escrow) { ownerNote(o, 'ESCROW CHECK MAILED ' + usd(w.escrow)); w.escrow = 0; } } } // a new use year
     S.today = blank(); S.events = []; S.lastRep = rep;
-    for (const c of S.crew) { c.t = 0; c.busy = 0; } if (S.day % 7 === 0) S.apps = [applicant(), applicant(), applicant(), applicant()];
+    for (const c of S.crew) { c.t = 0; c.busy = 0; }
+    if (S.day % 7 === 0) for (const code in S.resorts) { // the rental program: weeks owners gave us to rent this week
+      const r = R(code), cw = calWeek(S.day), fill = Math.min(1, .35 + .4 * demand(r) + rnd() * .2);
+      for (const o of r.owners) for (const w of o.weeks) if (!o.former && w.agree && w.st === 'OPEN' && w.wk === cw && !cantUse(r, w, S.day)) {
+        const gross = Math.round(rackOn(r, w.type, S.day) * 7 * fill); w.st = 'RENTED'; w.escrow = cents((w.escrow || 0) + gross * .6); earn('prog', cents(gross * .4));
+        ownerNote(o, 'RENTAL PROGRAM. ' + w.no + ' RENTED FOR ' + usd(gross) + '. OWNER SHARE ' + usd(gross * .6) + ' TO ESCROW');
+      }
+    } if (S.day % 7 === 0) S.apps = [applicant(), applicant(), applicant(), applicant()];
     for (const code in S.resorts) {
       const r = R(code);
       r.units.forEach(u => { if (u.st === 'DIRTY') u.st = 'CLEAN'; u.first = false; u.ooo = u.ooo.filter(o => o.from + o.n > S.day); }); r.work = 0;
@@ -823,6 +836,7 @@
   // Bring a game saved by an earlier version up to date.
   function load(o) {
     S = o;
+    for (const k of ['crew', 'prog', 'rn']) S.today[k] = S.today[k] || 0;
     if (!S.crew) { S.crew = []; for (const c in S.resorts) nightHire(c, c === 'PDC'); S.apps = [applicant(), applicant(), applicant()]; }
     for (const c in S.resorts) {
       const r = S.resorts[c];
@@ -839,5 +853,5 @@
     return S;
   }
 
-  G.SIM = { autoSolve, HIRE_AT, LEVEL, hire, letGo, setJob, takeBack, nightClerk, WEEKS, YEARS, coming, cantUse, seasonOf, transfer, year, calWeek, careerWeek, rankAt, nextRank, yearDue, takeOff, full, bookings, rateFor, total, owed, depositDue, lastCancel, ownerNote, earn, cents, pcDue, moveToPc, start, load, get S() { return S; }, OPEN, CLOSE, fmt, dow, say, parse, clock, usd, R, rank, unitOf, live, end, res, owner, who, inUnit, oooOn, nightOpen, openRun, isFree, freeUnits, noRoom, split, clash, whole, flag, status, segs, vacancy, exceptions, block, unblock, change, cancel, checkIn, checkOut, book, pay, addOoo, buy, worth, demand, decline, CANSAYNO, trip, tick, wait, pending, audit, addTicket, nm, MAKE, dt };
+  G.SIM = { rackOn, seasonAt, SPCT, MONEY_AT, autoSolve, HIRE_AT, LEVEL, hire, letGo, setJob, takeBack, nightClerk, WEEKS, YEARS, coming, cantUse, seasonOf, transfer, year, calWeek, careerWeek, rankAt, nextRank, yearDue, takeOff, full, bookings, rateFor, total, owed, depositDue, lastCancel, ownerNote, earn, cents, pcDue, moveToPc, start, load, get S() { return S; }, OPEN, CLOSE, fmt, dow, say, parse, clock, usd, R, rank, unitOf, live, end, res, owner, who, inUnit, oooOn, nightOpen, openRun, isFree, freeUnits, noRoom, split, clash, whole, flag, status, segs, vacancy, exceptions, block, unblock, change, cancel, checkIn, checkOut, book, pay, addOoo, buy, worth, demand, decline, CANSAYNO, trip, tick, wait, pending, audit, addTicket, nm, MAKE, dt };
 })(globalThis);

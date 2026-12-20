@@ -30,7 +30,8 @@ while (!M.yearDue()) {
   worked++; const left = 52 - Math.floor(M.S.day / 7); if (left > 0) { const o = M.takeOff(Math.min(left, worked % 2 ? 4 : 5)); assert(Number.isFinite(o.cash)); if (process.argv[3]) console.log(M.fmt(M.S.day), M.calWeek(M.S.day), o); }
   for (const x of M.R().res) if (x.st === 'INH') assert(x.arr <= M.S.day && M.end(x) >= M.S.day - 1, 'in house makes sense');
 }
-console.log({ worked, points: M.S.points, rank: M.rankAt(M.S.points), owners: M.R().owners.length, saveKB: kb(), rating: M.S.rating, cash: Math.round(M.S.cash) });
+const progTotal = M.S.hist.reduce((n, x) => n + x.prog, 0); assert(progTotal > 0, 'rental program pays'); assert(M.S.hist.every(x => Number.isFinite(x.rent + x.cost)));
+console.log({ progTotal: Math.round(progTotal), worked, points: M.S.points, rank: M.rankAt(M.S.points), owners: M.R().owners.length, saveKB: kb(), rating: M.S.rating, cash: Math.round(M.S.cash) });
 assert.equal(M.S.day, 364); assert(worked >= 9 && worked <= 11); assert(kb() < 1500);
 // Staff: hire everyone who applied, then leave the desk to them for two weeks.
 {
