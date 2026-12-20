@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>System 9900</title>
+<meta name="claude:search" content="System 9900 is a browser game about running the front desk of a small timeshare resort in 2001 on a green-screen terminal. Players type menu numbers and function keys to book rentals, enter exchange inbounds, fix split stays and overbooked rooms, check guests in and run the night audit. It looks like an IBM 5250 text terminal on a resort counter, with phone slips and faxes beside it. Also described as an AS/400 simulator or hotel management sim.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <section class="crt" aria-label="Terminal">
+    <div class="tube"><div id="term"></div></div>
+    <div class="chin">
+      <strong>System 9900</strong><i class="led"></i>
+      <button id="bZoom" type="button">Zoom</button>
+      <button id="bKeys" type="button" aria-pressed="false">Keys</button>
+      <button id="bColor" type="button">Screen: green</button>
+      <button id="bSound" type="button">Sound: on</button>
+    </div>
+  </section>
+  <section class="desk" aria-label="Front desk">
+    <div id="lines"></div>
+    <div id="card"></div>
+  </section>
+  <section id="pad" aria-label="On-screen keyboard" hidden></section>
+</main>
+<p id="live" class="sr" role="status"></p>
+<script src="js/data.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/term.js"></script>
+<script src="js/screens.js"></script>
+<script src="js/desk.js"></script>
+</body>
+</html>

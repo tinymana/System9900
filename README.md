@@ -1,0 +1,54 @@
+# System 9900
+
+A front desk game played on a green-screen terminal. It is June 2001 and you run reservations at a small timeshare resort. Guests call, fax and walk up. You fix it all with menu numbers and function keys.
+
+Open `index.html` in a browser. There is nothing to install or build.
+
+## The job
+
+- Book rentals and key in RCI and II inbounds
+- Unblock and block rooms so a split week ends up in one unit for the whole stay
+- Move one of two guests sold the same unit, fix the wrong week, find a room for the stay Dale forgot to block
+- Look up owners, take maintenance fees, bank weeks, add notes
+- Check guests in and out, run the night audit, improve the property, take on two more resorts
+
+The clock only moves when you press Enter or a function key. The game saves in your browser after every key.
+
+## Keys
+
+| Key | What it does |
+| --- | --- |
+| Enter | Send the screen |
+| Tab, Shift+Tab | Next or previous field |
+| F1 | Help |
+| F2 | Change a record, or name search on a blank Owner Master |
+| F3 | Change resort (type the 3-letter code first) |
+| F4 | Back |
+| F9 | Next call. If nobody is waiting, runs the clock to the next one |
+| F12 or Esc | Cancel to the menu |
+| Keypad + | Field Exit |
+
+Shortcuts at the menu: `1 10234` opens a reservation, `13 2004` an owner, `U 10234` unblocks a stay, `B 10234 201` blocks it into unit 201.
+
+Everything can also be clicked or tapped, and there is an on-screen keyboard for phones.
+
+## Files
+
+| File | What is in it |
+| --- | --- |
+| `js/data.js` | Resorts, unit lists, names, prices, upgrades, how-to steps |
+| `js/sim.js` | The resort: reservations, room blocking, tickets, money, night audit |
+| `js/term.js` | The 24x80 display: fields, cursor, typing rules |
+| `js/screens.js` | The menu and every screen |
+| `js/desk.js` | Phone lines, notes and faxes, sound, phone layout |
+
+To change the resorts or units, edit `RESORTS` in `js/data.js`.
+
+## Tests
+
+- `node test/sim.test.js` plays 25 three-week games against the rules
+- `python3 test/play.py 10` types its way through ten days on the real screens (needs Playwright)
+
+## Fonts
+
+Terminal lettering is built from [3270font](https://github.com/rbanffy/3270font). Archivo Narrow and Patrick Hand are under the SIL Open Font License. Licenses are in `fonts/`.
