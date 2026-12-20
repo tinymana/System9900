@@ -40,7 +40,7 @@
     const s = SCR[A.scr], pos = [T.r, T.c]; T.clear(); T.lock = '';
     if (!s.bare) {
       const S = M.S, r = R(); T.put(1, 2, 'SYS9900', 'b'); T.mid(1, (typeof s.title === 'function' ? s.title(A.c) : s.title).toUpperCase(), 'w'); T.right(1, 79, dow(S.day) + ' ' + fmt(S.day), 't');
-      T.put(2, 2, 'RESORT: ', 't'); T.put(2, 10, r.code, 'y', () => A.key('F3')); T.put(2, 15, r.name, 'g'); T.put(2, 50, 'USER: ' + A.user, 't'); T.right(2, 79, M.clock(S.min), 't');
+      T.put(2, 2, 'RESORT: ', 't'); T.put(2, 10, r.code, 'y', () => A.key('F3')); T.put(2, 15, r.name, 'g'); T.put(2, 50, 'USER: ' + A.user, 't'); T.put(2, 62, 'WK ' + M.calWeek(S.day), 't'); T.right(2, 79, M.clock(S.min), 't');
     }
     s.draw(A.c);
     if (A.msg) T.put(22, 2, A.msg[0].slice(0, 78), A.msg[1]);
@@ -142,8 +142,7 @@
         const k = (v.init || '').toUpperCase(), s = A.hasSave && v.opt !== '2' && A.saved(), on = (s && s.staff) || {};
         if (!/^[A-Z]{3}$/.test(k)) return A.err('TYPE YOUR 3 INITIALS', 'init'); if (!/^\d{3}$/.test(v.pin || '')) return A.err('TYPE A 3 DIGIT CODE', 'pin'); if (on[k] && on[k] !== v.pin) return A.err('THAT CODE DOES NOT GO WITH ' + k, 'pin');
         if (s) M.load(s); else M.start(); (M.S.staff = M.S.staff || {})[k] = v.pin; A.user = k;
-        if (M.pcDue()) return A.swap('MOVE');
-        A.home(); A.say(s ? 'WELCOME BACK' : 'GOOD MORNING. DALE LEFT YOU A NOTE. THE PHONE IS ALREADY RINGING');
+        morning(s ? 'WELCOME BACK' : 'GOOD MORNING. DALE LEFT YOU A NOTE. THE PHONE IS ALREADY RINGING');
       },
     },
 
@@ -157,7 +156,8 @@
         b(0, 'Arrivals to come', due.filter(x => !x.here).length); b(1, 'At the counter now', due.filter(x => x.here).length, due.some(x => x.here) ? 'yR' : 'w');
         b(2, 'Checking out', ih.filter(x => M.end(x) <= S.day).length); b(3, 'Units to clean', dirty); b(4, 'Units occupied', ih.length + ' OF ' + r.units.length);
         b(6, 'Exceptions', ex, ex ? 'rR' : 'w'); b(7, 'Messages', S.tickets.length, S.tickets.length ? 'yR' : 'w');
-        b(9, 'Guest rating', S.rating.toFixed(1)); b(10, 'Cash on hand', usd(S.cash), S.cash < 0 ? 'r' : 'w');
+        b(8, 'Guest rating', S.rating.toFixed(1)); b(9, 'Cash on hand', usd(S.cash), S.cash < 0 ? 'r' : 'w');
+        T.put(17, 53, 'CAREER WEEK ' + M.careerWeek() + ' OF ' + M.WEEKS + (S.years > 1 ? '  YEAR ' + S.years : ''), 'y'); T.put(18, 53, M.rankAt(S.points || 0), 'w');
         T.put(20, 2, 'Selection or command', 't'); T.put(20, 23, '===>', 'w'); T.field('cmd', 20, 28, 30);
       },
       enter(v) { pickMenu(v.cmd); },
@@ -466,7 +466,7 @@
         const S = M.S; show(4, 2, 'Cash on hand', 18, usd(S.cash), 'w'); show(4, 44, 'Guest rating', 18, S.rating.toFixed(1), 'w');
         row(6, [[2, 'Opt', 'w'], [7, 'Project', 'w'], [42, 'Cost', 'w'], [50, 'What you get', 'w']]); T.put(5, 2, '1=Buy', 'b');
         list(c, D.UPGRADES, 8, 9, (u, r, id) => { const own = S.own.includes(u.id), ok = S.cash >= u.cost; if (!own) T.field(id, r, 3, 1); row(r, [[7, u.name, own ? 'b' : ok ? 'g' : 't'], [40, own ? 'DONE' : ('$' + u.cost.toLocaleString()).padStart(7), own ? 'b' : ok ? 'w' : 't'], [50, u.does, 'b']]); });
-        T.put(19, 2, 'The board meets every Thursday night. A rating of 85 earns an A and $1,500.', 'b');
+        T.put(19, 2, 'The board grades you every Thursday night. A rating of 85 earns an A and $1,500.', 'b');
       },
       enter(v, c) { const o = opts(v, c)[0]; if (!o) return A.back(); if (o[0] !== '1') return A.err('USE 1 TO BUY', o[2]); const e = M.buy(o[1].id); if (!e && o[1].id === 'PC') { A.st = []; return A.swap('MOVE'); } e ? A.err(e, o[2]) : A.say(D.RESORTS[o[1].id] ? o[1].id + ' IS YOURS TO MANAGE. TYPE ' + o[1].id + ' AND PRESS F3 AT THE MENU' : o[1].name + ' IS DONE'); },
     },
@@ -569,7 +569,36 @@
         if (q.board) T.mid(19, 'THE BOARD GRADED YOUR WEEK:  ' + q.board.g, 'yR');
         T.mid(21, q.walked ? 'Guests without a room tell everyone they know.' : q.lost + q.missed ? 'A few got away. Tomorrow is another desk.' : 'Not one left on hold. Beautiful.', 't'); T.put(23, 2, 'Enter', 'w', () => A.key('Enter')); T.put(23, 7, '=Open the desk for ' + dow(q.day + 1) + ' ' + fmt(q.day + 1), 'b', () => A.key('Enter')); T.go(23, 2);
       },
-      enter() { if (M.pcDue()) return A.swap('MOVE'); const n = M.S.pc === true ? 0 : M.S.day; A.home(); A.say('GOOD MORNING. ' + (n === 5 ? 'HEAD OFFICE IS SENDING A PC ON FRIDAY' : n === 6 ? 'YOUR NEW PC COMES TOMORROW' : 'DALE SAYS IT WAS A QUIET NIGHT')); },
+      enter() { const n = M.S.pc === true ? 0 : M.S.day; morning('GOOD MORNING. ' + (n === 5 ? 'HEAD OFFICE IS SENDING A PC ON FRIDAY' : n === 6 ? 'YOUR NEW PC COMES TOMORROW' : 'DALE SAYS IT WAS A QUIET NIGHT')); },
+    },
+    WEEK: {
+      bare: true,
+      draw(c) {
+        const S = M.S, w = S.weekly || {}, p = S.points || 0, nx = M.nextRank(p), l = (r, t, n, a) => { lead(r, 10, t, 34); T.put(r, 46, n, a || 'w'); };
+        T.put(1, 2, 'SYS9900', 'b'); T.mid(1, 'YOUR WEEK', 'w'); T.right(1, 79, 'WEEK ' + w.week + ' OF ' + M.WEEKS, 't');
+        l(4, 'Board grade', w.g, 'yR'); l(5, 'Board bonus', usd(w.b || 0)); l(6, 'Career points', '+' + w.got + '   ' + p + ' TOTAL'); l(7, 'Weeks worked this career', S.worked); l(9, 'Your job', M.rankAt(p), w.up ? 'yR' : 'w'); if (w.up) T.put(10, 46, 'YOU GOT PROMOTED', 'y'); else if (nx) T.put(10, 46, (nx[0] - p) + ' MORE FOR ' + nx[1], 'b');
+        const left = weeksLeft(); T.put(13, 10, 'Work next week, or take some weeks off. A relief crew runs the desk', 'g'); T.put(14, 10, 'while you are gone, and you earn no points for those weeks.', 'g');
+        T.put(15, 10, 'Work 10 weeks with 4 or 5 off between them and you finish the year.', 'b');
+        lead(18, 10, 'Weeks off, 0 to ' + Math.min(5, left), 34); T.field('off', 18, 45, 1, '0', 'num'); T.put(19, 10, left + ' weeks left this year', 'b');
+        T.put(23, 2, 'Enter', 'w', () => A.key('Enter')); T.put(23, 7, '=Go on', 'b', () => A.key('Enter'));
+      },
+      enter(v) {
+        const n = +v.off || 0, max = Math.min(5, weeksLeft()); if (n > max) return A.err('0 TO ' + max + ' WEEKS', 'off');
+        M.S.weekly = null; if (!n) return morning('GOOD MORNING. A NEW WEEK'); const o = M.takeOff(n);
+        morning('BACK AFTER ' + n + (n > 1 ? ' WEEKS. ' : ' WEEK. ') + o.ins + ' CHECKED IN, ' + (o.cash < 0 ? 'LOST ' : 'MADE ') + usd(Math.abs(Math.round(o.cash))) + ', RATING ' + o.rating.toFixed(1));
+      },
+    },
+    YEAR: {
+      bare: true,
+      draw() {
+        const S = M.S, l = (r, t, n, a) => { lead(r, 10, t, 34); T.put(r, 46, n, a || 'w'); }, best = Object.entries(S.best).filter(b => b[0] !== 'CHECKIN').sort((a, b) => a[1] - b[1])[0];
+        T.put(1, 2, 'SYS9900', 'b'); T.mid(1, 'YEAR ' + (S.years || 1) + ' COMPLETE', 'w'); T.mid(3, '52 WEEKS AT THE FRONT DESK', 'y');
+        l(6, 'Clerk', A.user); l(7, 'Job', M.rankAt(S.points || 0), 'yR'); l(8, 'Career points', S.points || 0); l(9, 'Weeks worked', S.worked || 0); l(10, 'Messages handled', S.total.toLocaleString()); l(11, 'Guest rating', S.rating.toFixed(1)); l(12, 'Cash on hand', usd(S.cash)); l(13, 'Resorts managed', Object.keys(S.resorts).join(' '));
+        if (best) l(14, 'Fastest fix', best[1] + ' SECONDS, ' + ({ NOROOM: 'ROOM BLOCK', OVERBOOK: 'OVERBOOK', SPLIT: 'SPLIT STAY', WRONGWEEK: 'WRONG WEEK', OWNERBOOK: 'OWNER WEEK', BADRATE: 'WRONG RATE', BANK: 'BANKED WEEK', AGREE: 'RENTAL AGREEMENT', BONUS: 'BONUS TIME' }[best[0]] || best[0]));
+        T.put(17, 10, 'The board would like you to stay. Dale made you a card.', 'g'); T.put(18, 10, 'He spelled your initials wrong.', 'g');
+        T.put(23, 2, 'Enter', 'w', () => A.key('Enter')); T.put(23, 7, '=Start year ' + ((S.years || 1) + 1) + ' with everything you have built', 'b', () => A.key('Enter')); T.go(23, 2);
+      },
+      enter() { M.S.years = (M.S.years || 1) + 1; morning('HAPPY ANNIVERSARY. YEAR ' + M.S.years + ' STARTS NOW'); },
     },
     MOVE: {
       bare: true,
@@ -605,6 +634,10 @@
       enter() { A.back(); },
     },
   };
+
+  // What comes first each morning: the weekly review, the end of a year, the new PC, then the desk.
+  const weeksLeft = () => M.WEEKS * (M.S.years || 1) - Math.floor(M.S.day / 7);
+  function morning(text) { A.st = []; if (M.S.weekly) return A.swap('WEEK'); if (M.yearDue()) return A.swap('YEAR'); if (M.pcDue()) return A.swap('MOVE'); A.home(); A.say(text); }
 
   // ---- shared actions ----------------------------------------------------
   function pickMenu(s) {

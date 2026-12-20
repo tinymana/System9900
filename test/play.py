@@ -73,7 +73,7 @@ async (days) => {
       if (n % 12 === 0) await new Promise(r => setTimeout(r));
     }
     cmd('12'); look(); const u = DATA.UPGRADES.findIndex(u => !M.S.own.includes(u.id) && M.S.cash > u.cost + 800); if (u >= 0) { T.focus('o' + u); type('1'); key('Enter'); look(); }
-    cmd('10'); look(); cmd('15'); look(); key('F10'); if (A.scr !== 'REPORT') key('F10'); look(); window.__rep = T.text(); if (day < days - 1) { key('Enter'); while (['MOVE', 'NEWPC'].includes(A.scr)) { look(); key('Enter'); } }
+    cmd('10'); look(); cmd('15'); look(); key('F10'); if (A.scr !== 'REPORT') key('F10'); look(); window.__rep = T.text(); if (day < days - 1) { key('Enter'); while (['WEEK', 'YEAR', 'MOVE', 'NEWPC'].includes(A.scr)) { look(); key('Enter'); } }
   }
   return { log, lost, bad, cash: M.S.cash, own: M.S.own, rating: M.S.rating, report: window.__rep };
 }'''

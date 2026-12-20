@@ -66,6 +66,15 @@ for (let g = 1; g <= games; g++) {
   }
   cash.push(M.S.cash + M.S.own.reduce((s, i) => s + D.UPGRADES.find(u => u.id === i).cost, 0)); rating.push(M.S.rating);
 }
+// A whole career year: work one week, take four or five off.
+M.start(77); let worked = 0; const kb = () => Math.round(JSON.stringify(M.S).length / 1024);
+while (!M.yearDue()) {
+  for (let d = 0; d < 7; d++) { const S = M.S; for (let g = 0; g < 300 && S.min < M.CLOSE; g++) { const t = S.tickets[g % Math.max(1, S.tickets.length)]; if (t) solve(t); M.trip(6); } M.audit(); }
+  worked++; const left = 52 - Math.floor(M.S.day / 7); if (left > 0) { const o = M.takeOff(Math.min(left, worked % 2 ? 4 : 5)); assert(Number.isFinite(o.cash)); if (process.argv[3]) console.log(M.fmt(M.S.day), M.calWeek(M.S.day), o); }
+  for (const x of M.R().res) if (x.st === 'INH') assert(x.arr <= M.S.day && M.end(x) >= M.S.day - 1, 'in house makes sense');
+}
+console.log({ worked, points: M.S.points, rank: M.rankAt(M.S.points), owners: M.R().owners.length, saveKB: kb(), rating: M.S.rating, cash: Math.round(M.S.cash) });
+assert.equal(M.S.day, 364); assert(worked >= 9 && worked <= 11); assert(kb() < 1500);
 const avg = a => Math.round(a.reduce((s, x) => s + x, 0) / a.length * 10) / 10;
 console.log({ kinds, stuck, ticketsPerDay: avg(per), worthAfter3Weeks: avg(cash), rating: avg(rating), occupancy: Math.round(occ / nn * 100) });
 for (const k in kinds) assert((stuck[k] || 0) / kinds[k] < .15, k + ' is too often unsolvable');

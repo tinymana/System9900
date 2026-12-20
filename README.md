@@ -20,7 +20,7 @@ The clock only moves when you press Enter or a function key. The game saves in y
 | --- | --- |
 | Enter | Send the screen |
 | Tab, Shift+Tab | Next or previous field |
-| F1 | Help |
+| F1 | Help (adds a note on the Owner Notes screen) |
 | F2 | Change a record, or name search on a blank Owner Master |
 | F3 | Change resort (type the 3-letter code first) |
 | F4 | Back |
@@ -30,9 +30,21 @@ The clock only moves when you press Enter or a function key. The game saves in y
 
 Shortcuts at the menu: `1 10234` opens a reservation, `13 2004` an owner, `U 10234` unblocks a stay, `B 10234 201` blocks it into unit 201.
 
-Inside a reservation, the small menu at the bottom has `7` for Block/Unblock. Type a room number to block it. Blank the room out to unblock. Leave it blank, or type a room that is taken, and it offers the closest open room by number. `7 201` does it in one line.
+Choose `7` in a reservation, then type a room number to block it. Blank the room out to unblock. Leave it blank, or type a room that is taken, and it offers the closest open room by number. `7 201` does it in one line.
 
 Everything can also be clicked or tapped, and there is an on-screen keyboard for phones.
+
+## Reservations
+
+A reservation has three parts: the top line (initials and code, refer, rate, start, nights, end, code, unit type), name and address, then card, rack total, deposit, confirmation and room block. A number menu at the bottom opens each part: 1 top line, 2 name and address, 3 payment, 4 note, 7 (or 5) room block, 8 check in, 9 check out, 10 cancel.
+
+Codes fill in the rate: `RT` regular time, `BT` bonus time, `VT` vacation time, `RV` rented by owner, `EX` exchange, `R1` to `R5` rental rates. Type over the rate to change it. The percentages are in `CODES` in `js/data.js`, and each resort's deposit and cancellation rule is in `RESORTS`.
+
+You sign with three initials and a three-digit code that never shows. It is only a game code, saved in your browser, so do not use a real PIN.
+
+## Career
+
+A year is 52 resort weeks. The board grades each week you work and the points earn promotions. Between weeks you can take up to five off while a relief crew runs the desk.
 
 ## Colors
 

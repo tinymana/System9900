@@ -49,7 +49,7 @@
   function type(k) {
     const f = on();
     if (!f) return inhibit('CURSOR IN PROTECTED AREA OF DISPLAY');
-    k = f.id === 'note' ? k : k.toUpperCase();
+    k = k.toUpperCase();
     if (f.kind === 'date') { if (k === '/' || k === '-') return; if (!/\d/.test(k)) return inhibit('TYPE DATES AS MMDDYY'); }
     else if ((f.kind === 'num' || f.kind === 'pin') && !/[\d]/.test(k)) return inhibit('FIELD REQUIRES NUMERIC CHARACTERS');
     else if (f.kind === 'amt' && !/[\d.]/.test(k)) { if (k === '$' || k === ',') return; return inhibit('FIELD REQUIRES NUMERIC CHARACTERS'); }

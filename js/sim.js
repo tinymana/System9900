@@ -521,6 +521,7 @@
   const KINDS = { RENTAL: 4, FLEX: 2, INBOUND: 6.5, NOROOM: 2, SPLIT: 4, OVERBOOK: 3, WRONGWEEK: 2.5, PAYMENT: 2, ADDRESS: 1.2, OWNERBOOK: 1.6, BANK: 1.2, AGREE: 1, NOTE: 1.2, CANCEL: 1.6, REPAIR: 1.2, BONUS: 2, BADRATE: 1.6, CONFIRM: 1.6 };
   function vacancy(r) { let n = 0; for (const u of r.units) for (let d = 1; d < 26; d++) if (nightOpen(r, u.u, S.day + d)) n++; return n / r.units.length / 25; }
   function schedule() {
+    S.sched = []; if (S.off) return;
     const list = [];
     if (S.day === 0) ['NOROOM', 'RENTAL', 'PAYMENT', 'SPLIT', 'INBOUND', 'WRONGWEEK', 'OVERBOOK'].forEach((k, i) => list.push({ at: OPEN + [0, 6, 45, 90, 150, 205, 260][i], kind: k, code: 'PDC' }));
     else for (const code in S.resorts) {
@@ -570,6 +571,31 @@
     return { due, calls: S.sched.length, open: S.tickets.length };
   }
 
+  // ---- career -----------------------------------------------------------
+  // A year is 52 resort weeks, Friday to Thursday. Week 22 starts June 1.
+  const WEEKS = 52, RANKS = [[0, 'TRAINEE'], [3, 'RESERVATIONS CLERK'], [8, 'SENIOR CLERK'], [15, 'DESK SUPERVISOR'], [24, 'RESERVATIONS MANAGER'], [34, 'RESORT MANAGER'], [60, 'REGIONAL DIRECTOR']];
+  const week = d => Math.floor(d / 7), calWeek = d => (21 + week(d)) % 52 + 1, careerWeek = () => week(S.day) % WEEKS + 1;
+  const rankAt = p => RANKS.filter(x => x[0] <= p).pop()[1], nextRank = p => RANKS.find(x => x[0] > p);
+  const yearDue = () => week(S.day) >= WEEKS * (S.years || 1);
+  // Weeks off: a relief crew keeps the desk going. They do fine, not great, and you earn no points.
+  function takeOff(weeks) {
+    const was = { cash: S.cash, rating: S.rating, day: S.day }; let ins = 0, away = 0; S.off = true;
+    for (let i = 0; i < weeks * 7; i++) {
+      S.sched = []; S.tickets = []; S.min = CLOSE;
+      for (const code in S.resorts) {
+        const r = R(code);
+        for (const x of r.res) if (x.st === 'INH' && end(x) <= S.day) checkOut(r, x);
+        for (const u of r.units) if (u.st === 'DIRTY') u.st = 'CLEAN';
+        for (let k = Math.round(demand(r) * vacancy(r) * 4 * rnd()); k > 0; k--) { const q = openStay(r, 1, 24, [2, 3, 4, 5, 7]); if (q) typed(r, { ...q, unit: freeUnits(r, q.utype, q.arr, q.n, null, true)[0].u, type: pick(['RNT', 'RNT', 'RCI', 'II']), by: pick(D.STAFF.desk) }); }
+        for (const x of r.res) if (x.arr <= S.day + 2 && x.st === 'RES' && !whole(r, x)) { const u = freeUnits(r, x.utype, x.arr, x.n, x, true)[0]; if (u) block(r, x, u.u); }
+        for (const x of r.res) if (x.arr === S.day && x.st === 'RES') { x.here = true; const o = x.owner && owner(r, x.owner); if (o && o.bal) pay(r, o, o.bal, 'CK'); if (!checkIn(r, x, true)) ins++; }
+      }
+      S.cash -= 120; rate((72 - S.rating) * .03); const rep = audit(); away += rep.walked;
+    }
+    S.off = false; S.weekly = null; S.min = OPEN; schedule(); trip(0); tick(1);
+    return (S.lastOff = { weeks, ins, away, cash: S.cash - was.cash, rating: S.rating, from: was.rating });
+  }
+
   // ---- night audit -------------------------------------------------------
   const blank = () => ({ rent: 0, fees: 0, maint: 0, bonus: 0, spent: 0, done: 0, lost: 0, ins: 0, outs: 0, splits: 0, walked: 0, trips: 0, start: S.rating });
   function audit() {
@@ -598,10 +624,12 @@
     if (S.day % 7 === 6) {
       const g = S.rating >= 85 ? 'A' : S.rating >= 72 ? 'B' : S.rating >= 55 ? 'C' : 'D', b = { A: 1500, B: 800, C: 250, D: 0 }[g];
       S.cash += b; rep.board = { g, b };
+      if (!S.off) { const p = S.points || 0, got = { A: 4, B: 3, C: 2, D: 0 }[g]; S.points = p + got; S.worked = (S.worked || 0) + 1; S.weekly = { g, b, got, week: week(S.day) % WEEKS + 1, up: rankAt(p) !== rankAt(p + got) }; }
     }
     if (S.cash < 0) { rep.loan = Math.ceil(-S.cash / 500) * 500 + 500; S.cash += rep.loan; rate(-4); }
     rep.rating = S.rating; rep.cash = S.cash;
-    S.day++; S.min = OPEN; S.today = blank(); S.events = []; S.lastRep = rep;
+    S.day++; S.min = OPEN;
+    if (dt(S.day).getUTCMonth() === 0 && dt(S.day).getUTCDate() === 1) for (const code in S.resorts) { const r = R(code); for (const o of r.owners) for (const w of o.weeks) { const x = w.res && r.res.find(x => x.id === w.res && live(x)); if (!x) { w.st = 'OPEN'; w.res = 0; } } } // a new use year S.today = blank(); S.events = []; S.lastRep = rep;
     for (const code in S.resorts) {
       const r = R(code);
       r.units.forEach(u => { if (u.st === 'DIRTY') u.st = 'CLEAN'; u.first = false; u.ooo = u.ooo.filter(o => o.from + o.n > S.day); }); r.work = 0;
@@ -609,7 +637,7 @@
       r.past.push(...r.res.filter(x => !keep(x))); r.res = r.res.filter(keep);
       let spare = r.past.filter(x => !x.owner).length - 250; if (spare > 0) r.past = r.past.filter(x => x.owner || spare-- <= 0);
       for (const o of r.owners) if (!o.bal && rnd() < .035) { o.bal = pick([385, 412, 468, 525, 560, 612]); ownerNote(o, 'MAINT FEE BILLED ' + usd(o.bal)); }
-      newOwner(r, pick(r.units).type, 0).keep = true;
+      if (r.owners.filter(o => o.keep && o.weeks.some(w => w.st === 'OPEN' && !w.agree)).length < 14) newOwner(r, pick(r.units).type, 0).keep = true;
       extend(r, S.day + 32);
     }
     schedule(); trip(0); tick(1);
@@ -617,7 +645,7 @@
   }
 
   function start(seed) {
-    S = { v: 1, pc: false, staff: {}, seed: seed || (Date.now() & 0x7fffffff), day: 0, min: OPEN - 1, cash: 4000, rating: 70, cur: 'PDC', resorts: {}, tickets: [], sched: [], events: [], own: [], claimed: [], best: {}, total: 0, nextRes: 10210, nextAcct: 2001, nextTicket: 1, sel: 0, last: null };
+    S = { v: 1, pc: false, staff: {}, points: 0, worked: 0, years: 1, weekly: null, seed: seed || (Date.now() & 0x7fffffff), day: 0, min: OPEN - 1, cash: 4000, rating: 70, cur: 'PDC', resorts: {}, tickets: [], sched: [], events: [], own: [], claimed: [], best: {}, total: 0, nextRes: 10210, nextAcct: 2001, nextTicket: 1, sel: 0, last: null };
     S.today = blank(); makeResort('PDC'); schedule(); tick(1);
     return S;
   }
@@ -635,5 +663,5 @@
     return S;
   }
 
-  G.SIM = { full, bookings, rateFor, total, owed, depositDue, lastCancel, ownerNote, earn, cents, pcDue, moveToPc, start, load, get S() { return S; }, OPEN, CLOSE, fmt, dow, say, parse, clock, usd, R, rank, unitOf, live, end, res, owner, who, inUnit, oooOn, nightOpen, openRun, isFree, freeUnits, noRoom, split, clash, whole, flag, status, segs, vacancy, exceptions, block, unblock, change, cancel, checkIn, checkOut, book, pay, addOoo, buy, worth, demand, decline, CANSAYNO, trip, tick, wait, pending, audit, addTicket, nm, MAKE, dt };
+  G.SIM = { WEEKS, calWeek, careerWeek, rankAt, nextRank, yearDue, takeOff, full, bookings, rateFor, total, owed, depositDue, lastCancel, ownerNote, earn, cents, pcDue, moveToPc, start, load, get S() { return S; }, OPEN, CLOSE, fmt, dow, say, parse, clock, usd, R, rank, unitOf, live, end, res, owner, who, inUnit, oooOn, nightOpen, openRun, isFree, freeUnits, noRoom, split, clash, whole, flag, status, segs, vacancy, exceptions, block, unblock, change, cancel, checkIn, checkOut, book, pay, addOoo, buy, worth, demand, decline, CANSAYNO, trip, tick, wait, pending, audit, addTicket, nm, MAKE, dt };
 })(globalThis);
