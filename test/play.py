@@ -13,7 +13,12 @@ async (days) => {
     const R = A.c.rows ? 1 : 0; return R;
   };
   const best = (r, x, t, a, n) => M.freeUnits(r, t, a, n, x, true).sort((p, q) => M.rank(p.type) - M.rank(q.type))[0];
-  const blockBy = (x, u) => { if (M.S.today.trips % 2) { cmd('1 ' + x.id); key('F7'); look(); type(u); key('Enter'); } else cmd(`B ${x.id} ${u}`); };
+  const blockBy = (x, u) => { 
+    const k = M.S.today.trips % 4; if (!k) return cmd(`B ${x.id} ${u}`);
+    cmd('1 ' + x.id); if (k === 1) { type('7 ' + u); key('Enter'); look(); return; }
+    type('7'); key('Enter'); look(); if (k === 2) type(u); else { key('F7'); look(); } key('Enter'); look();
+    if (A.scr !== 'RES' || A.c.room || !M.whole(M.R(), x)) bad.push('block menu ' + k + ': ' + x.id + ' ' + (A.msg && A.msg[0]));
+  };
   function untangle(r, x) {
     const s = M.segs(x); if (s.length < 2) return; const a = s[0].u, b = s[1].u, k = s[1].from, both = r.res.filter(y => M.live(y) && y.rooms.some(u => u === a || u === b));
     let z = k + 1; while (both.some(y => y.arr < z && M.end(y) > z)) z++;

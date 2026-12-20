@@ -30,6 +30,8 @@ The clock only moves when you press Enter or a function key. The game saves in y
 
 Shortcuts at the menu: `1 10234` opens a reservation, `13 2004` an owner, `U 10234` unblocks a stay, `B 10234 201` blocks it into unit 201.
 
+Inside a reservation, the small menu at the bottom has `7` for Block/Unblock. Type a room number to block it. Blank the room out to unblock. Leave it blank, or type a room that is taken, and it offers the closest open room by number. `7 201` does it in one line.
+
 Everything can also be clicked or tapped, and there is an on-screen keyboard for phones.
 
 ## Files

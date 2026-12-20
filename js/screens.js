@@ -16,7 +16,7 @@
 
   A.keys = () => {
     const s = SCR[A.scr]; if (s.bare) return s.keys ? s.keys(A.c) : {};
-    return { F1: ['Help', () => A.go('HELP')], ...(s.keys ? s.keys(A.c) : {}), F3: ['Resort', v => resort(v)], ...(A.scr === 'MENU' ? {} : { F4: ['Back', () => A.back()] }), F9: ['Next call', nextCall], F12: ['Cancel', () => A.home()] };
+    return { F1: ['Help', () => A.go('HELP')], F3: ['Resort', v => resort(v)], ...(A.scr === 'MENU' ? {} : { F4: ['Back', () => A.back()] }), F9: ['Next call', nextCall], F12: ['Cancel', () => A.home()], ...(s.keys ? s.keys(A.c) : {}) };
   };
   // One trip to the host: run the key, move the clock, save, redraw.
   A.key = k => {
@@ -169,23 +169,35 @@
         if (x.conf) show(9, 2, 'Confirmation', 16, x.type + ' ' + x.conf); else if (x.owner) show(9, 2, 'Owner account', 16, x.owner, 'y', () => A.run(() => A.go('OWNER', { id: x.owner }))); else show(9, 2, 'Rental total', 16, usd(x.rate * x.n));
         fl(10, 2, 'Note', 16, 'note', 50, x.note || '');
         row(12, [[2, 'Room block', 'w'], [18, 'Unit', 'w'], [26, 'Type', 'w'], [34, 'From', 'w'], [46, 'Thru', 'w'], [57, 'Nights', 'w']]);
-        M.segs(x).slice(0, 7).forEach((s, i) => { const u = s.u && M.unitOf(r, s.u); row(13 + i, [[18, s.u || 'NONE', s.u ? 'g' : 'yR'], [26, u ? u.type : ''], [34, fmt(s.from)], [46, fmt(s.from + s.n)], [60, s.n]]); });
-        T.put(20, 2, e ? 'Type changes, press Enter.' : 'Unit to block', e ? 'b' : 't'); if (!e) { T.put(20, 23, '===>', 'w'); T.field('unit', 20, 28, 3, '', 'num'); T.put(20, 33, 'or press F7 to see what is open', 'b'); }
+        M.segs(x).slice(0, 4).forEach((s, i) => { const u = s.u && M.unitOf(r, s.u); row(13 + i, [[18, s.u || 'NONE', s.u ? 'g' : 'yR'], [26, u ? u.type : ''], [34, fmt(s.from)], [46, fmt(s.from + s.n)], [60, s.n]]); });
+        if (e) return T.put(20, 2, 'Type changes, press Enter.', 'b');
+        if (!c.room) { // the small menu at the bottom
+          let cc = 2; for (const [k, t] of [['1', 'Change'], ['2', 'Check in'], ['3', 'Owner'], ['4', 'Chart'], ['7', 'Block/Unblock'], ['9', x.st === 'CXL' ? 'Reinstate' : 'Cancel res']]) { const go = () => A.run(() => resMenu(c, k)); T.put(18, cc, k, 'w', go); T.put(18, cc + 1, '=' + t, 'b', go); cc += t.length + 5; }
+          T.put(20, 2, 'Selection', 't'); T.put(20, 15, '===>', 'w'); T.field('sel', 20, 20, 7); return;
+        }
+        T.put(18, 2, 'BLOCK / UNBLOCK', 'y');
+        if (c.near) { T.put(19, 2, 'Closest open:', 't'); c.near.slice(0, 7).forEach((u, i) => T.put(19, 17 + i * 9, (u.u + ' ' + u.type).padEnd(7), i ? 'g' : 'w', () => A.run(() => roomIt(c, u.u)))); }
+        else T.put(18, 20, M.noRoom(x) ? 'Type a room. Leave it blank to search for one.' : 'Type a new room to move them. Blank it out to unblock.', 'b');
+        T.put(20, 2, 'Room number', 't'); T.put(20, 15, '===>', 'w'); T.field('unit', 20, 20, 3, c.fill || '', 'num');
       },
       enter(v, c) {
         const r = R(), x = M.res(r, c.id);
-        if (!c.edit) { if (!v.unit) return A.back(); const e = M.block(r, x, +v.unit); return e ? A.err(e, 'unit') : A.say(x.id + ' ' + x.last + ' BLOCKED IN ' + v.unit + ' FOR ALL ' + x.n + ' NIGHTS'); }
+        if (c.room) return roomIt(c, +v.unit || 0);
+        if (!c.edit) return v.sel ? resMenu(c, v.sel) : A.back();
         if (!v.last) return A.err('LAST NAME IS REQUIRED', 'last');
         const arr = when(v, 'arr'); if (arr == null) return; const n = nights(v, 'n'); if (!n) return; const t = utype(v, 'utype'); if (!t) return;
         const e = M.change(r, x, { last: v.last, first: v.first, phone: v.phone, note: v.note, arr, n, utype: t }); if (e) return A.err(e, 'arr');
-        c.edit = false; A.say(x.id + ' CHANGED. ' + (M.noRoom(x) ? 'ITS ROOM IS TAKEN THOSE NIGHTS. F7 TO BLOCK ANOTHER' : 'ROOM ' + x.rooms[0] + ' IS BLOCKED'));
+        c.edit = false; A.say(x.id + ' CHANGED. ' + (M.noRoom(x) ? 'ITS ROOM IS TAKEN THOSE NIGHTS. 7 TO BLOCK ANOTHER' : 'ROOM ' + x.rooms[0] + ' IS BLOCKED'));
       },
-      keys: c => c.edit ? { F4: ['Back', () => { c.edit = false; }] } : {
+      keys: c => c.edit ? { F4: ['Back', () => { c.edit = false; }] } : c.room ? {
+        F4: ['Back', () => { if (c.quick) return A.back(); c.room = false; }],
+        F7: ['Search', v => closest(c, +v.unit || 0)],
+        F8: ['All rooms', () => { c.room = false; A.go('BLOCK', { id: c.id }); }],
+      } : {
         F2: ['Change', () => { const x = M.res(R(), c.id); if (x.st !== 'RES') return A.err('RESERVATION IS ' + M.status(x)); c.edit = true; }],
-        F6: ['Unblock', () => { const x = M.res(R(), c.id), e = M.unblock(R(), x); e ? A.err(e) : A.say(x.id + ' UNBLOCKED. F7 TO BLOCK A UNIT'); }],
-        F7: ['Block', () => A.go('BLOCK', { id: c.id })],
+        F7: ['Block/Unblock', () => resMenu(c, '7')],
         F8: ['Check in', () => doCheckIn(c, c.id, c.sure === 'F8')],
-        F10: M.res(R(), c.id).st === 'CXL' ? ['Reinstate', () => { const x = M.res(R(), c.id); x.st = 'RES'; x.rooms.fill(0); A.say(x.id + ' IS ACTIVE AGAIN. F7 TO BLOCK A UNIT'); }] : ['Cancel res', () => { const x = M.res(R(), c.id); if (x.st !== 'RES') return A.err('RESERVATION IS ' + M.status(x)); if (sure(c, 'F10', 'CANCEL ' + x.id + ' ' + x.last + '? PRESS F10 AGAIN TO CONFIRM')) { M.cancel(R(), x); A.say(x.id + ' IS CANCELLED'); } }],
+        F10: M.res(R(), c.id).st === 'CXL' ? ['Reinstate', () => { const x = M.res(R(), c.id); x.st = 'RES'; x.rooms.fill(0); A.say(x.id + ' IS ACTIVE AGAIN. 7 TO BLOCK A ROOM'); }] : ['Cancel res', () => { const x = M.res(R(), c.id); if (x.st !== 'RES') return A.err('RESERVATION IS ' + M.status(x)); if (sure(c, 'F10', 'CANCEL ' + x.id + ' ' + x.last + '? PRESS F10 AGAIN TO CONFIRM')) { M.cancel(R(), x); A.say(x.id + ' IS CANCELLED'); } }],
       },
     },
 
@@ -488,10 +500,10 @@
     HELP: {
       title: 'Help',
       draw() {
-        const l = [['Enter', 'Send the screen. The clock only moves when you press Enter or an F key.'], ['Tab', 'Next field. Shift+Tab goes back. Arrows move the cursor anywhere.'], ['Esc or F12', 'Cancel, back to the menu.   F4  Back one screen.'], ['F9', 'Next call or message. If nothing is waiting, the clock runs ahead.'], ['Page Up/Down', 'Scroll a list, or move the room chart a week.'], ['Insert, End', 'Insert mode. Jump to the end of a field.'], ['Keypad +', 'Field Exit: clear the rest of the field and move on.']];
+        const l = [['Enter', 'Send the screen. The clock only moves on Enter or an F key.'], ['Tab', 'Next field. Shift+Tab goes back. Arrows move the cursor anywhere.'], ['Esc or F12', 'Cancel, back to the menu.   F4  Back one screen.'], ['F9', 'Next call or message. If none, the clock runs ahead.'], ['Page Up/Down', 'Scroll a list, or move the room chart a week.'], ['Insert, End', 'Insert mode. Jump to the end of a field.'], ['Keypad +', 'Field Exit: clear the rest of the field and move on.']];
         l.forEach(([k, t], i) => row(4 + i, [[2, k, 'w'], [16, t, 'g']]));
         T.put(12, 2, 'FASTER', 'y');
-        [['8', 'Dates go in as six digits. 060901 is 06/09/01.'], ['1 10234', 'At the menu, an option and a number jump straight there.'], ['13 2004', 'Same for an owner account.'], ['U 10234', 'At the menu or the chart, unblocks a stay.'], ['B 10234 201', 'Blocks that stay into unit 201 for every night.']].forEach(([k, t], i) => row(13 + i, [[2, k, 'w'], [16, t, 'g']]));
+        [['8', 'Dates go in as six digits. 060901 is 06/09/01.'], ['1 10234', 'At the menu, an option and a number jump straight there.'], ['13 2004', 'Same for an owner account.'], ['U 10234', 'At the menu or the chart, unblocks a stay.'], ['B 10234 201', 'Blocks that stay into unit 201 for every night.'], ['7 201', 'Does the same from inside the reservation.']].forEach(([k, t], i) => row(13 + i, [[2, k, 'w'], [16, t, 'g']]));
         T.put(19, 2, 'You can also click or tap any menu line, reservation number or F key.', 'b');
       },
       enter() { A.back(); },
@@ -513,6 +525,35 @@
     A.go(m[2], c);
   }
   function at(c) { const k = Math.floor((T.c - 9) / 5), l = c.cells && T.c >= 9 && c.cells[T.r + ':' + k]; return l && l[l.length - 1]; }
+  // The reservation's bottom menu. "7 201" blocks room 201 in one go.
+  function resMenu(c, s) {
+    const w = String(s).toUpperCase().split(/\s+/), x = M.res(R(), c.id), key = { 1: 'F2', 2: 'F8', 9: 'F10' }[w[0]];
+    if (w[0] === '7') { if (openRoom(c) && w[1]) roomIt(c, +w[1] || 0); return; }
+    if (w[0] === '3') return x.owner ? A.go('OWNER', { id: x.owner }) : A.err('THIS GUEST IS NOT AN OWNER', 'sel');
+    if (w[0] === '4') return A.go('CHART', { from: Math.max(M.S.day, x.arr - 2) });
+    if (!key) return A.err('PICK 1, 2, 3, 4, 7 OR 9', 'sel');
+    if (c.sure === key || key === 'F2') return SCR.RES.keys(c)[key][1]();
+    SCR.RES.keys(c)[key][1](); if (c.arm) { A.msg[0] = A.msg[0].replace(/PRESS F10 AGAIN/, 'TYPE 9 AGAIN').replace(/F8 TO/, 'TYPE 2 AGAIN TO'); A.keep = null; }
+  }
+  function openRoom(c) {
+    const x = M.res(R(), c.id); if (x.st !== 'RES') { c.room = false; return A.err(x.st === 'INH' ? 'GUEST IS ALREADY IN HOUSE' : 'RESERVATION IS ' + M.status(x)); }
+    c.room = true; c.near = null; c.fill = x.rooms.find(Boolean) || ''; return true;
+  }
+  function roomDone(c, t) { c.room = false; c.near = null; if (c.quick) A.back(); if (t) A.say(t); }
+  function roomIt(c, u) {
+    const r = R(), x = M.res(r, c.id);
+    if (!u) { const was = x.rooms.find(Boolean); if (!was) return closest(c, 0); const e = M.unblock(r, x); if (e) return A.err(e, 'unit'); c.was = was; c.fill = ''; c.near = null; return A.say(x.id + ' ' + x.last + ' UNBLOCKED FROM ' + was + '. TYPE A ROOM, OR ENTER TO SEARCH'); }
+    if (M.whole(r, x) && x.rooms[0] === u) return roomDone(c);
+    const e = M.block(r, x, u); if (e) return closest(c, u, e);
+    roomDone(c, x.id + ' ' + x.last + ' BLOCKED IN ' + u + ' FOR ALL ' + x.n + ' NIGHTS');
+  }
+  // Open rooms for the whole stay: the booked type first, then whichever number is nearest.
+  function closest(c, u, why) {
+    const r = R(), x = M.res(r, c.id), now = M.whole(r, x) ? x.rooms[0] : 0, near = u || now || c.was || 0;
+    c.near = M.freeUnits(r, x.utype, x.arr, x.n, x, true).filter(q => q.u !== now).sort((a, b) => M.rank(a.type) - M.rank(b.type) || Math.abs(a.u - near) - Math.abs(b.u - near) || a.u - b.u);
+    if (!c.near.length) { c.near = null; return A.err((why ? why + '. ' : '') + (now ? 'NO OTHER ROOM' : 'NO ROOM') + ' IS OPEN ALL ' + x.n + ' NIGHTS', 'unit'); }
+    c.fill = c.near[0].u; A.say((why ? why + '. ' : '') + 'CLOSEST OPEN IS ' + c.fill + '. ENTER BLOCKS IT');
+  }
   function blockIt(c, u, f) { const x = M.res(R(), c.id), e = M.block(R(), x, +u); if (e) return A.err(e, f || 'unit'); A.back(); A.say(x.id + ' ' + x.last + ' BLOCKED IN ' + u + ' FOR ALL ' + x.n + ' NIGHTS'); }
   function doCheckIn(c, id, force) { const x = M.res(R(), id), e = M.checkIn(R(), x, force); if (e) { A.err(e); if (e.includes('F8')) c.arm = 'F8'; return false; } A.say(x.last + ' IS IN ' + x.rooms[0] + '. ENJOY THE STAY'); return true; }
   function resRow(x, r, id) { T.field(id, r, 3, 1); row(r, [[7, x.id, 'y', () => A.run(() => open(x.id))], [14, x.rooms[0] || '-', 'w'], [20, cut(M.who(x), 22)], [44, x.type, hue[x.type]], [51, x.n], [55, M.status(x), M.status(x) === 'HERE' ? 'yR' : 'g']]); flagAt(r, 67, x); }
@@ -523,7 +564,7 @@
       if (k === 'C') { const e = M.checkIn(r, x); if (e) { if (n) for (const q in v) if (/^o\d/.test(q)) v[q] = ''; const note = e.includes('F8') ? x.id + ' CHANGES ROOMS MID-STAY. FIX IT, OR 5 THEN F8' : e; return A.err((n ? n + ' IN. ' : '') + note, f); } n++; v[f] = ''; A.say(x.last + ' IS IN ' + x.rooms[0] + '. ENJOY THE STAY'); }
       else if (k === 'U') { const e = M.unblock(r, x); if (e) return A.err(e, f); A.say(x.id + ' ' + x.last + ' UNBLOCKED'); }
       else if (k === '5') return open(x.id); else if (k === '2') return x.st === 'RES' ? open(x.id, { edit: true }) : A.err('RESERVATION IS ' + M.status(x), f);
-      else if (k === 'B') return A.go('BLOCK', { id: x.id }); else if (k === '4') return A.go('CHART', { from: Math.max(M.S.day, x.arr - 2) });
+      else if (k === 'B') { open(x.id, { quick: true }); return openRoom(A.c); } else if (k === '4') return A.go('CHART', { from: Math.max(M.S.day, x.arr - 2) });
       else return A.err('THAT OPTION IS NOT ON THE LIST', f);
     }
     if (n > 1) A.say(n + ' GUESTS CHECKED IN');
