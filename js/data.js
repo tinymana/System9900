@@ -36,6 +36,9 @@
     'ASKED ABOUT SELLING WEEK. TOLD WE DO NOT BUY BACK', 'ASKED FOR MGR. MGR AT LUNCH', 'MGR CALLED BACK. ALL SET', 'DO NOT PUT NEAR THE ELEVATOR', 'SPELLING OF LAST NAME CORRECTED', 'REMINDED THEM ABOUT CHECK IN TIME', 'WILL BE LATE, LEAVE KEY IN DROP BOX', 'VERY NICE COUPLE', 'WANTS BONUS TIME IN SPRING. WILL CALL',
     'NO BONUS TIME OPEN. PUT ON WAIT LIST', 'EXPLAINED HOW TO BANK WITH RCI', 'EXPLAINED HOW TO BANK WITH II', 'CHANGED WEEK, SEE RES', 'LOST SWIM TRUNKS. NOT FOUND', 'FOUND SWIM TRUNKS. MAILED', 'SAYS HE NEVER GOT THE NEWSLETTER', 'SON WILL USE THE WEEK THIS YEAR', 'TRANSFERRED FROM CALL CENTER', 'CALLED THE WRONG RESORT'];
 
+  // Collection agencies (made up). The desk only gives out the number.
+  const AGENCY = [['TRI-STATE RECOVERY', '1-800-555-0147'], ['PINNACLE CREDIT SERVICES', '1-800-555-0162'], ['DESERT FINANCIAL RECOVERY', '1-800-555-0119']];
+
   const UPGRADES = [
     { id: 'BEDS', name: 'NEW MATTRESSES THROUGHOUT', cost: 1800, does: 'GUEST RATING +4' },
     { id: 'WASH', name: 'SECOND WASHER AND DRYER', cost: 1200, does: 'UNITS CLEAN IN 50 MIN, NOT 75' },
@@ -69,6 +72,7 @@
     NOTE: ['Menu 13 and the account number.', 'N on the week line, then F1.', 'Your initials, your code, the note, Enter.'],
     CANCEL: ['Menu 1 and the reservation number.', '10 cancels it. Type 10 again to confirm.'],
     ESCROW: ['Menu 13 and the account. O shows the rental, and N shows what it brought in.', 'The agreement gives the company 10%. Explain it, then F1 in N to note that you did.', 'Or tell them no. The agreement stands.'],
+    COLLECT: ['Menu 13 and the account number.', 'It is in collections. The desk cannot take money or book weeks on it.', 'C on the week line shows the agency and the number to give them.'],
     BONUS: ['Menu 13 and the account number.', 'D beside any week, then the date and nights.', '2 beside an open unit books it as bonus time, half the nightly rate.'],
     BADRATE: ['Menu 1 and the reservation number.', '1, your initials and code, then type over the rate.'],
     CONFIRM: ['Menu 1 and the reservation number.', '2 to add the email address.', '3 to open the payment part. Confirmation 2 sends it by email.'],
@@ -76,5 +80,5 @@
     CHECKIN: ['Menu 8 lists today\'s arrivals.', 'C beside the name, Enter. Several at once is fine.', 'Unit not clean? Menu 11 puts it first in line.'],
   };
 
-  G.DATA = { LAST, FIRST, STREET, CITY, RESORTS, TYPES, TYPENAME, MARKET, UPGRADES, CODES, RATEFOR, REFER, STAFF, OLDNOTES, THANKS, DALE, HOW };
+  G.DATA = { LAST, FIRST, STREET, CITY, RESORTS, TYPES, TYPENAME, MARKET, UPGRADES, AGENCY, CODES, RATEFOR, REFER, STAFF, OLDNOTES, THANKS, DALE, HOW };
 })(globalThis);

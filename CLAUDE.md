@@ -15,6 +15,7 @@ Plain HTML, CSS and scripts. No build step, no libraries. Open `index.html`.
 - A deed transfer opens a new account. The former owner keeps the old number, shows dim in search, and N and O still work.
 - Every owner has a room and week on file, floaters too. Odd and even year owners pay half every year. Seasons are red, white and blue. 52-week calendar.
 - Rental agreement: the company takes 10%. The rental shows on the owner's account, and owners call because they never read what they signed.
+- Rarely an account is in collections. C on the owner record gives the agency's number. The desk can't take payment or book those accounts.
 - Green on black first. The PC and its colors come later in the game.
 
 ## Made up, safe to change

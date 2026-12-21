@@ -119,7 +119,7 @@
     let cf = up('conf'), own = 0;
     if (code === 'EX') { if (!/^[RIO]\d{6}$/.test(cf) || cf[0] !== type[0]) return A.err('CONFIRMATION IS ' + type[0] + ' AND 6 DIGITS', 'conf'); if (r.res.some(q => q !== x && q.conf === cf && M.live(q))) return A.err(cf + ' IS ALREADY ENTERED', 'conf'); own = x ? x.owner : 0; }
     else if (code === 'EV' && x && x.owner) { own = x.owner; cf = ''; }
-    else if (['RT', 'BT', 'RV', 'EV'].includes(code)) { if (!cf && x && x.owner) cf = String(x.owner); own = M.owner(r, cf) ? +cf : 0; if (!own) return A.err(cf ? 'ACCOUNT ' + cf + ' IS NOT ON FILE' : 'TYPE THE OWNER ACCOUNT NUMBER', 'conf'); cf = ''; } else cf = '';
+    else if (['RT', 'BT', 'RV', 'EV'].includes(code)) { if (!cf && x && x.owner) cf = String(x.owner); own = M.owner(r, cf) ? +cf : 0; if (own && M.owner(r, cf).coll && !(x && x.owner === own)) return A.err('ACCOUNT ' + cf + ' IS IN COLLECTIONS. NO BOOKINGS', 'conf'); if (!own) return A.err(cf ? 'ACCOUNT ' + cf + ' IS NOT ON FILE' : 'TYPE THE OWNER ACCOUNT NUMBER', 'conf'); cf = ''; } else cf = '';
     const days = D.RESORTS[r.code].bonus; if (code === 'BT' && arr - M.S.day > days && !(x && x.arr === arr)) return A.err('BONUS TIME OPENS ' + days + ' DAYS AHEAD AT ' + r.code, 'arr');
     if (x && code === 'RT' && arr !== x.arr) { const w = M.owner(r, own).weeks.find(w => w.res === x.id), no = w && M.cantUse(r, w, arr); if (no) return A.err(no, 'arr'); }
     const auto = !v.rate || (v.rate === String(was.rate || '') && (code !== was.code || t !== was.utype));
@@ -522,13 +522,13 @@
         const r = R(), o = M.owner(r, c.id), e = c.edit, dim = o.former ? 'd' : 'g', fl = (rr, l, id, len) => e ? ask(rr, 2, l, 16, id, len, o[id]) : show(rr, 2, l, 16, o[id], dim), rt = (rr, l, v, a) => show(rr, 45, l, 18, v, a || dim);
         show(4, 2, 'Account', 16, o.id, 'y'); if (o.former) T.put(4, 26, 'FORMER OWNER', 'wR');
         fl(5, 'Last name', 'last', 18); fl(6, 'First name', 'first', 14); fl(7, 'Address', 'addr', 24); fl(8, 'City ST ZIP', 'city', 24); fl(9, 'Phone', 'phone', 12); fl(10, 'Email', 'email', 24);
-        show(11, 2, 'Maint fee', 16, usd(o.bal), o.bal ? 'w' : 'g'); T.put(11, 30, o.former ? '' : o.bal ? 'DELINQUENT' : 'CURRENT', o.bal ? 'rR' : 'g');
+        show(11, 2, 'Maint fee', 16, usd(o.bal), o.bal ? 'w' : 'g'); T.put(11, 30, o.former ? '' : o.coll ? 'COLLECTIONS' : o.bal ? 'DELINQUENT' : 'CURRENT', o.bal ? 'rR' : 'g');
         const w = o.weeks[0], sold = (o.sold || [])[0], seas = { RED: 'r', WHITE: 'w', BLUE: 'b' };
         if (w) { rt(4, 'Room and week', w.unit + '  WEEK ' + w.wk); rt(5, 'Use', w.kind); rt(6, 'Years', { ANNUAL: 'EVERY YEAR', ODD: 'ODD YEARS', EVEN: 'EVEN YEARS' }[w.use], w.use === 'ANNUAL' ? '' : 'y'); rt(7, 'Season', w.season, seas[w.season]); rt(8, 'Rental agreement', w.agree ? 'YES' : 'NO'); rt(9, 'Escrow', usd(w.escrow || 0)); }
         else if (sold) { rt(4, 'Sold', sold.no); rt(5, 'On', fmt(sold.on)); show(6, 45, 'New account', 18, sold.to, 'y', () => A.run(() => A.go('OWNER', { id: sold.to }))); }
         rt(10, 'Owner since', o.since || 2000); rt(11, 'Notes on file', o.notes.length, 'w');
         if (e) { T.put(20, 2, 'Type changes, press Enter.', 'b'); return; }
-        let cc = 2; for (const [k, t] of [['N', 'Notes'], ['O', 'History'], ['D', 'Availability'], ['P', 'Payment'], ['R', 'Rental agrmt'], ['T', 'Transfer deed']]) { T.put(12, cc, k, 'w'); T.put(12, cc + 1, '=' + t, 'b'); cc += t.length + 4; }
+        let cc = 2; for (const [k, t] of [['N', 'Notes'], ['O', 'History'], ['D', 'Avail'], ['P', 'Payment'], ['R', 'Rental'], ['T', 'Transfer'], ['C', 'Collections']]) { T.put(12, cc, k, 'w'); T.put(12, cc + 1, '=' + t, k === 'C' && o.coll ? 'rR' : 'b'); cc += t.length + 4; }
         row(13, [[2, 'Opt', 'w'], [7, 'Interval', 'w'], [18, 'Use', 'w'], [26, 'Years', 'w'], [34, 'Season', 'w'], [42, 'Type', 'w'], [49, 'This year', 'w'], [68, 'Rental', 'w']]);
         list(c, o.weeks.length ? o.weeks : [{ gone: true, no: sold ? sold.no : '-' }], 14, 5, (w, rr, id) => {
           T.field(id, rr, 3, 1); if (w.gone) return row(rr, [[7, w.no, 'd'], [18, 'SOLD', 'd']]);
@@ -539,12 +539,13 @@
         const r = R(), o = M.owner(r, c.id);
         if (c.edit) { if (!v.last) return A.err('LAST NAME IS REQUIRED', 'last'); for (const k of ['last', 'first', 'addr', 'city', 'phone', 'email']) o[k] = v[k].toUpperCase().replace(/\s+/g, ' '); c.edit = false; return A.say('OWNER RECORD UPDATED'); }
         const q = opts(v, c)[0]; if (!q) return A.back(); const [k, w, f] = q, i = o.weeks.indexOf(w);
-        if (k === 'N') return A.go('NOTES', { id: o.id }); if (k === 'O') return A.go('HIST', { id: o.id }); if (w.gone) return A.err('FORMER OWNER. N AND O STILL WORK', f);
+        if (k === 'C') return o.coll ? A.go('COLL', { id: o.id }) : A.err('THIS ACCOUNT IS NOT IN COLLECTIONS', f); if (k === 'N') return A.go('NOTES', { id: o.id }); if (k === 'O') return A.go('HIST', { id: o.id }); if (w.gone) return A.err('FORMER OWNER. N AND O STILL WORK', f);
+        if (o.coll && 'PDR'.includes(k)) return A.err('ACCOUNT IS IN COLLECTIONS. C FOR THE NUMBER TO GIVE THEM', f);
         if (k === 'P') return o.bal ? A.go('PAY', { id: o.id }) : A.err('NOTHING IS OWED ON THIS ACCOUNT', f);
         if (k === 'D' || k === 'A') { const own = w.st === 'OPEN' && !w.agree; return A.go('AVAIL', { owner: o.id, wk: i, type: w.type, n: own ? 7 : 2, own }); }
         if (k === 'R') { if (w.st === 'RENTED') return A.err('ALREADY RENTED THIS YEAR. ' + usd(w.escrow) + ' IN ESCROW', f); if (!w.agree && w.st !== 'OPEN') return A.err('THAT WEEK IS ALREADY BOOKED', f); w.agree = !w.agree; M.ownerNote(o, 'RENTAL AGREEMENT ' + (w.agree ? 'ON FILE FOR ' : 'REMOVED FROM ') + w.no); return A.say(w.agree ? 'SIGNED RENTAL AGREEMENT IS ON FILE FOR ' + w.no : 'RENTAL AGREEMENT REMOVED FROM ' + w.no); }
         if (k === 'T') return w.st === 'OPEN' ? A.go('DEED', { id: o.id, wk: i }) : A.err('THAT WEEK HAS A RESERVATION. FINISH IT FIRST', f);
-        A.err('USE N, O, D, P, R OR T', f);
+        A.err('USE N, O, D, P, R, T OR C', f);
       },
       keys: c => c.edit ? { F4: ['Back', () => { c.edit = false; }] } : { F2: ['Name search', () => A.go('NAMES', { kind: 'OWN' })], F6: ['Update', () => { c.edit = true; c.focus = 'addr'; }] },
     },
@@ -555,6 +556,15 @@
         T.put(10, 2, 'Initials', 't'); T.field('init', 10, 21, 3); T.field('pin', 10, 25, 3, '', 'pin'); [['Last name', 'last', 18], ['First name', 'first', 14], ['Address', 'addr', 24], ['City ST ZIP', 'city', 24], ['Phone', 'phone', 12], ['Email', 'email', 24]].forEach(([l, id, n], i) => ask(11 + i, 2, l, 18, id, n));
       },
       enter(v, c) { if (!whoIs(v)) return; if (!v.last || !v.first) return A.err('FIRST AND LAST NAME ARE REQUIRED', v.last ? 'first' : 'last'); const o = M.owner(R(), c.id), w = o.weeks[c.wk], f = {}; for (const k of ['last', 'first', 'addr', 'city', 'phone', 'email']) f[k] = v[k].replace(/\s+/g, ' '); const n = M.transfer(R(), o, w, f); A.back(); A.go('OWNER', { id: n.id }); if (A.st.length) A.st.push(['OWNER', { id: o.id }]); A.say('ACCOUNT ' + n.id + ' OPENED FOR ' + n.last + '. ' + w.no + ' MOVED FROM ' + o.id); },
+    },
+    COLL: {
+      title: 'Collections',
+      draw(c) {
+        const o = ownerLine(c), k = o.coll; show(6, 4, 'Balance placed', 24, usd(o.bal), 'r'); show(7, 4, 'Placed on', 24, fmt(k.on)); show(9, 4, 'Agency', 24, k.name, 'w'); show(10, 4, 'Phone', 24, k.phone, 'y');
+        T.put(13, 4, 'The owner has to call the agency. The desk cannot take a payment,', 'g'); T.put(14, 4, 'book a week or change the rental agreement on this account.', 'g'); T.put(16, 4, 'Giving out the number is noted on the account.', 'b');
+        if (!c.gave) { c.gave = true; M.giveNumber(o, A.user); }
+      },
+      enter() { A.back(); },
     },
     NOTES: {
       title: 'Owner Notes',
