@@ -96,6 +96,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:22px;max-width:1
 .faxp{margin:8px 8px 10px!important;color:#6a6860}
 .fax dl{margin:0 0 8px;display:grid;grid-template-columns:auto 1fr auto 1fr;gap:0 8px;padding:5px 6px;font-size:15px}
 .fax dt{color:#6a6860}.fax dd{margin:0}
+.note ol.bank{margin:8px 0 0 22px;font:400 21px var(--hand)}.note ol.bank li.ok{text-decoration:line-through;opacity:.55}
 .fax dl.ok{background:#dcefd5;text-decoration:line-through;text-decoration-color:#3a7d35}
 .fax .huh{font-size:20px}
 .counter{background:#f3e3c3;border-radius:4px}

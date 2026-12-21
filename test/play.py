@@ -31,6 +31,8 @@ async (days) => {
   function solve(t) {
     const S = M.S; if (S.cur !== t.code) { key('Escape'); type(t.code); key('F3'); }
     const r = M.R(t.code), x = t.res && M.res(r, t.res[0]), o = t.acct && M.owner(r, t.acct);
+    if (t.kind === 'BULKBANK') { t.list.forEach((g, i) => { if (t.ok && t.ok[i]) return; cmd('2'); put({ ...me, refer: 'OTHER', arr: d6(g.arr), n: 7, code: 'BB', utype: g.utype, last: 'BULK BANK', first: String(t.year) }); key('Enter'); look(); if (T.fields.some(f => f.id === 'unit')) put({ unit: M.isFree(r, g.unit, g.arr, 7) ? g.unit : '' }); key('Enter'); look(); if (!/ASSIGNED/.test(A.msg && A.msg[0])) bad.push('bulk bank: ' + (A.msg && A.msg[0])); }); return true; }
+    if (t.kind === 'BANKUSE') { cmd('3'); look(); key('F7'); look(); if (A.scr !== 'BANK') bad.push('F7 did not open the bulk bank'); if (!r.res.some(M.bankOpen)) { M.decline(t); APP.onHost(); return true; } const i = A.c.items.slice(A.c.top, A.c.top + A.c.rows).findIndex(M.bankOpen); if (i >= 0) { to('o' + i); type('1'); } else put({ id: r.res.find(M.bankOpen).id }); key('Enter'); look(); put({ ...me, acct: t.acct }); key('Enter'); look(); if (!/GIVEN TO/.test(A.msg && A.msg[0])) bad.push('give bank: ' + (A.msg && A.msg[0])); return true; }
     if (t.no) { // against the rules: look it up, try it, then tell them no
       cmd('13 ' + t.acct); look(); type('D'); key('Enter'); look(); put({ from: d6(t.arr), n: t.kind === 'BONUS' ? 3 : 7 }); key('Enter'); look();
       if (A.c.items.length) { to('o0'); type(t.kind === 'BONUS' ? '2' : '1'); key('Enter'); look(); if (A.scr === 'BOOK') { put(me); key('Enter'); look(); } if (!/OWNER|AHEAD/.test(A.msg && A.msg[0])) bad.push('rule did not stop it: ' + t.no + ' / ' + (A.msg && A.msg[0])); }
@@ -93,7 +95,7 @@ with sync_playwright() as p:
     g.goto((ROOT / 'index.html').as_uri()); g.wait_for_timeout(400)
     g.evaluate("localStorage.setItem('system9900.sound','off')"); g.reload(); g.wait_for_timeout(400)
     g.keyboard.type('ROB123'); g.keyboard.press('Enter')
-    if len(sys.argv) > 2: g.evaluate('SIM.S.cash = 60000; SIM.S.points = SIM.HIRE_AT')  # any second argument: start rich, so all three resorts open early
+    if len(sys.argv) > 2: g.evaluate('SIM.S.cash = 60000; SIM.S.points = SIM.HIRE_AT; SIM.addTicket("PDC", "BULKBANK"); SIM.R("PDC").owners.filter(o => !o.coll && !o.bal && !o.former).slice(0, 40).forEach(o => o.weeks[0].missed = 2001)')  # any second argument: start rich, so all three resorts open early
     r = g.evaluate(CLERK, days)
     for k, v in r['log'].items(): print(f"{k:10} seen {v['seen']:3}  done {v['done']:3}  truly full {v.get('full', 0):3}  trips each {v['trips'] / max(1, v['seen']):.1f}")
     print('not solved:', len(r['lost'])); print('\n'.join(r['lost'][:12])); print('junk on screen:', r['bad'][:5]); print('script errors:', errs[:5])

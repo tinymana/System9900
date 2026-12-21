@@ -43,7 +43,7 @@ Everything can also be clicked or tapped, and there is an on-screen keyboard for
 
 A reservation has three parts: the top line (initials and code, refer, rate, start, nights, end, code, unit type), name and address, then card, rack total, deposit, confirmation and room block. A number menu at the bottom opens each part: 1 top line, 2 name and address, 3 payment, 4 note, 7 (or 5) room block, 8 check in, 9 check out, 10 cancel.
 
-Codes fill in the rate: `RT` regular time, `BT` bonus time, `VT` vacation time, `RV` rental by owner, `EV` exchanged and waiting for a guest, `EX` exchange guest, `RR` rack rate, `R1` to `R5` rental discounts. Menu 10 is the resort guide: each resort's rates, deposit, seasons and rules. Type over the rate to change it. The percentages are in `CODES` in `js/data.js`, and each resort's deposit and cancellation rule is in `RESORTS`.
+Codes fill in the rate: `RT` regular time, `BT` bonus time, `VT` vacation time, `RV` rental by owner, `EV` exchanged and waiting for a guest, `EX` exchange guest, `BB` bulk bank (booked by hand at the end of each year and given to owners who missed their week, menu 3 then F7), `RR` rack rate, `R1` to `R5` rental discounts. Menu 10 is the resort guide: each resort's rates, deposit, seasons and rules. Type over the rate to change it. The percentages are in `CODES` in `js/data.js`, and each resort's deposit and cancellation rule is in `RESORTS`.
 
 You sign with three initials and a three-digit code that never shows. It is only a game code, saved in your browser, so do not use a real PIN.
 
