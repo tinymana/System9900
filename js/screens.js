@@ -119,7 +119,7 @@
     let cf = up('conf'), own = 0;
     if (code === 'EX') { if (!/^[RIO]\d{6}$/.test(cf) || cf[0] !== type[0]) return A.err('CONFIRMATION IS ' + type[0] + ' AND 6 DIGITS', 'conf'); if (r.res.some(q => q !== x && q.conf === cf && M.live(q))) return A.err(cf + ' IS ALREADY ENTERED', 'conf'); own = x ? x.owner : 0; }
     else if (code === 'EV' && x && x.owner) { own = x.owner; cf = ''; }
-    else if (code === 'BB') { own = x && x.code === 'BB' ? x.owner : 0; if (type === 'OWN' && !own) return A.err('GIVE OWNERS BULK BANK FROM MENU 3, F7', 'code'); if (type !== 'OWN' && own) return A.err('THIS BB WEEK IS GIVEN TO ' + own + '. REFER IS OWNER', 'refer'); cf = ''; }
+    else if (code === 'BB') { const h = M.houseOf(r); if (!cf && x && x.owner) cf = String(x.owner); const q = M.owner(r, cf); if (!q) return A.err(cf ? 'ACCOUNT ' + cf + ' IS NOT ON FILE' : 'TYPE THE RESORT ACCOUNT, ' + h.id, 'conf'); if (!q.house && !(x && x.code === 'BB' && x.owner === q.id)) return A.err('BB GOES ON THE RESORT ACCOUNT, ' + h.id + '. GIVE IT OUT FROM MENU 3, F7', 'conf'); own = q.id; cf = ''; }
     else if (['RT', 'BT', 'RV', 'EV'].includes(code)) { if (!cf && x && x.owner) cf = String(x.owner); own = M.owner(r, cf) ? +cf : 0; if (own && M.owner(r, cf).coll && !(x && x.owner === own)) return A.err('ACCOUNT ' + cf + ' IS IN COLLECTIONS. NO BOOKINGS', 'conf'); if (!own) return A.err(cf ? 'ACCOUNT ' + cf + ' IS NOT ON FILE' : 'TYPE THE OWNER ACCOUNT NUMBER', 'conf'); cf = ''; } else cf = '';
     const days = D.RESORTS[r.code].bonus; if (code === 'BT' && arr - M.S.day > days && !(x && x.arr === arr)) return A.err('BONUS TIME OPENS ' + days + ' DAYS AHEAD AT ' + r.code, 'arr');
     if (x && code === 'RT' && arr !== x.arr) { const w = M.owner(r, own).weeks.find(w => w.res === x.id), no = w && M.cantUse(r, w, arr); if (no) return A.err(no, 'arr'); }
@@ -464,24 +464,24 @@
       draw(c) {
         T.put(4, 2, 'Space held for owners who missed last year\'s week. Give one to an owner.', 'b');
         row(6, [[2, 'Opt', 'w'], [7, 'Res #', 'w'], [14, 'Start', 'w'], [28, 'Nts', 'w'], [33, 'Type', 'w'], [39, 'Room', 'w'], [46, 'Given to', 'w']]);
-        const r = R(), l = r.res.filter(x => x.code === 'BB' && x.st === 'RES').sort((a, b) => !!a.owner - !!b.owner || a.arr - b.arr || a.id - b.id), open = l.filter(x => !x.owner).length;
-        list(c, l, 7, 11, (x, rr, id) => { const o = x.owner && M.owner(r, x.owner); if (!x.owner) T.field(id, rr, 3, 1); row(rr, [[7, x.id, 'y', () => A.go('GIVE', { id: x.id })], [14, fmt(x.arr) + ' ' + dow(x.arr)], [29, x.n], [33, x.utype], [39, x.rooms[0] || '-', 'w'], [46, o ? o.id + ' ' + cut(M.who(o), 22) : 'OPEN', o ? 'g' : 'y']]); }, 'NO BULK BANK WEEKS ARE BOOKED. THEY GO IN AT THE END OF THE YEAR');
+        const r = R(), l = r.res.filter(x => x.code === 'BB' && x.st === 'RES').sort((a, b) => !a.held - !b.held || a.arr - b.arr || a.id - b.id), open = l.filter(x => x.held).length;
+        list(c, l, 7, 11, (x, rr, id) => { const o = !x.held && M.owner(r, x.owner); if (x.held) T.field(id, rr, 3, 1); row(rr, [[7, x.id, 'y', () => A.go('GIVE', { id: x.id })], [14, fmt(x.arr) + ' ' + dow(x.arr)], [29, x.n], [33, x.utype], [39, x.rooms[0] || '-', 'w'], [46, o ? o.id + ' ' + cut(M.who(o), 22) : 'OPEN', o ? 'g' : 'y']]); }, 'NO BULK BANK WEEKS ARE BOOKED. THEY GO IN AT THE END OF THE YEAR');
         T.put(19, 2, open + ' OPEN  ' + (l.length - open) + ' GIVEN OUT', 'w');
         T.put(20, 2, 'Reservation number', 't'); T.put(20, 22, '===>', 'w'); T.field('id', 20, 27, 5, '', 'num'); T.put(20, 34, 'or 1 beside an open one', 'b'); if (!A.keep) c.focus = open ? 'o0' : 'id';
       },
-      enter(v, c) { if (v.id) { const x = getRes(v.id, 'id'); if (!x) return; return x.code === 'BB' && x.st === 'RES' && !x.owner ? A.go('GIVE', { id: x.id }) : A.err(x.id + ' IS NOT AN OPEN BULK BANK WEEK', 'id'); } const q = opts(v, c)[0]; q ? A.go('GIVE', { id: q[1].id }) : A.back(); },
+      enter(v, c) { if (v.id) { const x = getRes(v.id, 'id'); if (!x) return; return x.code === 'BB' && x.st === 'RES' && x.held ? A.go('GIVE', { id: x.id }) : A.err(x.id + ' IS NOT AN OPEN BULK BANK WEEK', 'id'); } const q = opts(v, c)[0]; q ? A.go('GIVE', { id: q[1].id }) : A.back(); },
     },
     GIVE: {
       title: 'Give a Bulk Bank Week',
       draw(c) {
-        const r = R(), x = M.res(r, c.id); row(3, [[2, 'Res #', 't'], [8, x.id, 'y'], [16, 'BB', 'yR'], [20, x.owner ? 'GIVEN TO ' + x.owner : 'OPEN', x.owner ? 'g' : 'w']]); topPart(topVals(x), false);
+        const r = R(), x = M.res(r, c.id); row(3, [[2, 'Res #', 't'], [8, x.id, 'y'], [16, 'BB', 'yR'], [20, !x.held ? 'GIVEN TO ' + x.owner : 'OPEN, ON RESORT ACCOUNT ' + x.owner, !x.held ? 'g' : 'w']]); topPart(topVals(x), false);
         show(7, 2, 'Room', 22, x.rooms[0] || 'GIVEN OUT BY THE RESORT');
         T.put(9, 2, 'Initials', 't'); T.field('init', 9, 25, 3, A.c.mem && A.c.mem.init); T.field('pin', 9, 29, 3, '', 'pin'); ask(10, 2, 'Owner account', 22, 'acct', 6, '', 'num');
         T.put(13, 2, 'The owner must have missed last year\'s week and owe nothing.', 'b'); T.put(14, 2, 'Their name goes on the reservation. It stays code BB.', 'b');
-        if (x.owner) c.focus = null;
+        if (!x.held) c.focus = null;
       },
       enter(v, c) {
-        const r = R(), x = M.res(r, c.id); if (x.owner) return A.back(); const by = whoIs(v); if (!by) return; const o = M.owner(r, v.acct);
+        const r = R(), x = M.res(r, c.id); if (!x.held) return A.back(); const by = whoIs(v); if (!by) return; const o = M.owner(r, v.acct);
         if (!o) return A.err(v.acct ? 'ACCOUNT ' + v.acct + ' IS NOT ON FILE' : 'TYPE THE OWNER ACCOUNT NUMBER', 'acct'); const e = M.giveBank(r, x, o, by); if (e) return A.err(e, 'acct');
         A.back(); A.say(x.id + ' GIVEN TO ' + o.id + ' ' + M.who(o) + ', ' + fmt(x.arr) + (x.rooms[0] ? ', ROOM ' + x.rooms[0] : ''));
       },
@@ -551,7 +551,7 @@
         const r = R(), o = M.owner(r, c.id), e = c.edit, dim = o.former ? 'd' : 'g', fl = (rr, l, id, len) => e ? ask(rr, 2, l, 16, id, len, o[id]) : show(rr, 2, l, 16, o[id], dim), rt = (rr, l, v, a) => show(rr, 45, l, 18, v, a || dim);
         show(4, 2, 'Account', 16, o.id, 'y'); if (o.former) T.put(4, 26, 'FORMER OWNER', 'wR');
         fl(5, 'Last name', 'last', 18); fl(6, 'First name', 'first', 14); fl(7, 'Address', 'addr', 24); fl(8, 'City ST ZIP', 'city', 24); fl(9, 'Phone', 'phone', 12); fl(10, 'Email', 'email', 24);
-        show(11, 2, 'Maint fee', 16, usd(o.bal), o.bal ? 'w' : 'g'); T.put(11, 30, o.former ? '' : o.coll ? 'COLLECTIONS' : o.bal ? 'DELINQUENT' : 'CURRENT', o.bal ? 'rR' : 'g');
+        show(11, 2, 'Maint fee', 16, usd(o.bal), o.bal ? 'w' : 'g'); T.put(11, 30, o.former ? '' : o.house ? 'RESORT INVENTORY' : o.coll ? 'COLLECTIONS' : o.bal ? 'DELINQUENT' : 'CURRENT', o.bal ? 'rR' : 'g');
         const w = o.weeks[0], sold = (o.sold || [])[0], seas = { RED: 'r', WHITE: 'w', BLUE: 'b' };
         if (w) { rt(4, 'Room and week', w.unit + '  WEEK ' + w.wk); rt(5, 'Use', w.kind); rt(6, 'Years', { ANNUAL: 'EVERY YEAR', ODD: 'ODD YEARS', EVEN: 'EVEN YEARS' }[w.use], w.use === 'ANNUAL' ? '' : 'y'); rt(7, 'Season', w.season, seas[w.season]); rt(8, 'Rental agreement', w.agree ? 'YES' : 'NO'); rt(9, 'Escrow', usd(w.escrow || 0)); }
         else if (sold) { rt(4, 'Sold', sold.no); rt(5, 'On', fmt(sold.on)); show(6, 45, 'New account', 18, sold.to, 'y', () => A.run(() => A.go('OWNER', { id: sold.to }))); }

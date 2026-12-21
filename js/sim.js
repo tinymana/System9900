@@ -105,9 +105,9 @@
   const cantUse = (r, w, arr) => w.use === 'ODD' && year(arr) % 2 === 0 ? 'ODD YEAR OWNER. NO WEEK IN ' + year(arr) : w.use === 'EVEN' && year(arr) % 2 ? 'EVEN YEAR OWNER. NO WEEK IN ' + year(arr)
     : w.kind === 'FIXED' && calWeek(arr) !== w.wk ? 'FIXED WEEK ' + w.wk + ' ONLY. ' + fmt(arr) + ' IS WEEK ' + calWeek(arr) : w.kind === 'FLOAT' && SEASON[seasonOf(r.code, calWeek(arr))] > SEASON[w.season] ? w.season + ' SEASON OWNER. ' + fmt(arr) + ' IS ' + seasonOf(r.code, calWeek(arr)) : '';
   const assess = o => { const n = pick([385, 412, 468, 525, 560, 612, 645.5, 718.25]); return o.weeks[0] && o.weeks[0].use !== 'ANNUAL' ? cents(n / 2) : n; };
-  const unclaimed = x => x.code === 'EV' || (x.code === 'BB' && !x.owner); // no guest yet: an exchanged week, or bulk bank nobody has been given
+  const unclaimed = x => x.code === 'EV' || (x.code === 'BB' && x.held); // no guest yet: an exchanged week, or bulk bank still on the resort's account
   const coming = x => x.st === 'RES' && !unclaimed(x);
-  const bankOpen = x => x.st === 'RES' && x.code === 'BB' && !x.owner && x.arr > S.day + 1;
+  const bankOpen = x => x.st === 'RES' && x.code === 'BB' && x.held && x.arr > S.day + 1;
   // A deed transfer opens a new account. The old one stays on file with its history.
   function transfer(r, o, w, f) {
     const n = { ...f, id: S.nextAcct++, bal: 0, notes: [], weeks: [w], since: year(S.day) }; r.owners.push(n);
@@ -119,19 +119,32 @@
   function toCollections(o, on) { const [name, phone] = pick(D.AGENCY); o.bal = cents(Math.max(o.bal, 0) + pick([1240, 1612.5, 2208, 2875.25, 3390])); o.coll = { name, phone, on }; o.notes.push(fmt(on) + ' SYS     ACCOUNT PLACED WITH ' + name); }
   // A bulk bank week goes to an owner who missed last year's week.
   function giveBank(r, x, o, by) {
-    if (!bankOpen(x) && !(x.st === 'RES' && x.code === 'BB' && !x.owner)) return x.id + ' IS NOT AN OPEN BULK BANK WEEK';
+    if (!(x.st === 'RES' && x.code === 'BB' && x.held)) return x.id + ' IS NOT AN OPEN BULK BANK WEEK'; if (o.house) return 'THAT IS THE RESORT ACCOUNT. TYPE THE OWNER';
     if (o.former) return 'ACCT ' + o.id + ' NO LONGER OWNS A WEEK'; if (o.coll) return 'ACCOUNT ' + o.id + ' IS IN COLLECTIONS. C ON THE OWNER RECORD';
     const w = o.weeks.find(w => w.missed); if (!w) return 'ACCT ' + o.id + ' DID NOT MISS A WEEK LAST YEAR'; if (o.bal) return 'ACCT ' + o.id + ' OWES ' + usd(o.bal) + '. POST IT IN MENU 13 FIRST';
+    const h = owner(r, x.owner); if (h) ownerNote(h, 'BB RES ' + x.id + ' GIVEN TO ACCT ' + o.id, by, r.code); delete x.held;
     Object.assign(x, { type: 'OWN', owner: o.id, last: o.last, first: o.first, addr: o.addr, city: o.city, phone: o.phone, email: o.email, by, confirm: o.email ? '2' : '1', mine: true });
     ownerNote(o, 'BULK BANK RES ' + x.id + ' ' + fmt(x.arr) + ' FOR UNUSED ' + w.missed + ' WEEK ' + w.no, by, r.code); w.bb = w.missed; w.missed = 0;
     return '';
   }
-  // Fridays next year, spread out, one room each. Booked one at a time at the end of the year.
+  // The resort's own account. It holds the unsold intervals, and the bulk bank is booked on it.
+  function houseOf(r) {
+    let h = r.owners.find(o => o.house); if (h) return h;
+    h = { id: S.nextAcct++, house: true, keep: true, last: r.name.toUpperCase().slice(0, 18), first: 'INVENTORY', addr: 'RESORT OFFICE', city: pick(D.CITY), phone: '555-0100', email: '', bal: 0, notes: [], weeks: [], since: 1983 };
+    const n = Math.max(4, Math.min(8, Math.round(r.units.length / 3))), us = shuffle(r.units.slice()), wks = shuffle(Array.from({ length: 52 }, (_, i) => i + 1).filter(k => seasonOf(r.code, k) !== 'RED'));
+    for (let i = 0; i < n && i < wks.length; i++) { const u = us[i % us.length], w = newWeek(r, u.type, u.u, wks[i]); w.agree = false; h.weeks.push(w); }
+    h.notes.push(fmt(S.day - int(5200, 6200)) + ' ' + pick(D.STAFF.old) + ' ' + r.code.padEnd(4) + 'DEVELOPER ACCOUNT. UNSOLD INTERVALS'); r.owners.push(h);
+    for (const x of r.res) if (x.code === 'BB' && !x.owner) Object.assign(x, { owner: h.id, held: true, type: 'OWN' }); // games saved before the resort account
+    return h;
+  }
+  // Next year's weeks of the resort's unsold intervals. Booked one at a time at the end of the year.
   function bankList(r) {
-    const y = year(S.day) + 1, out = []; let f = S.day; while (year(f) < y) f++; while (dt(f).getUTCDay() !== 5) f++;
-    const n = Math.max(4, Math.min(8, Math.round(r.units.length / 3))), wks = shuffle(Array.from({ length: 50 }, (_, i) => i)).filter(i => seasonOf(r.code, calWeek(f + i * 7)) !== 'RED');
-    for (const i of wks) { if (out.length >= n) break; const arr = f + i * 7, u = shuffle(r.units.filter(q => isFree(r, q.u, arr, 7)))[0]; if (u) out.push({ arr, unit: u.u, utype: u.type }); }
-    return { y, list: out.sort((a, b) => a.arr - b.arr) };
+    const h = houseOf(r), y = year(S.day) + 1, out = []; let f = S.day; while (year(f) < y) f++; while (dt(f).getUTCDay() !== 5) f++;
+    for (const w of h.weeks) {
+      let arr = f; while (calWeek(arr) !== w.wk && arr < f + 371) arr += 7; if (calWeek(arr) !== w.wk || year(arr) !== y) continue;
+      const u = isFree(r, w.unit, arr, 7) ? w.unit : (freeUnits(r, w.type, arr, 7)[0] || {}).u; if (u) out.push({ arr, unit: u, utype: w.type, no: w.no });
+    }
+    return { y, h, list: out.sort((a, b) => a.arr - b.arr) };
   }
   function giveNumber(o, by) { o.gave = (o.gave || 0) + 1; ownerNote(o, 'GAVE COLLECTIONS NUMBER ' + o.coll.phone, by); }
   function newOwner(r, type, unit, wkno) {
@@ -185,7 +198,7 @@
     const base = { arr, n, utype: u.type, unit: u.u, by: 'SYS' };
     if (kind !== 'RNT') {
       const reuse = r.owners.length > 60 ? .95 : .5, ok = w => w && w.type === u.type && w.st === 'OPEN' && !w.agree && !cantUse(r, w, arr);
-      let o = r.owners.find(o => !o.former && !o.coll && ok(o.weeks[0]) && !(o.keep && rnd() < .6) && rnd() < reuse);
+      let o = r.owners.find(o => !o.former && !o.coll && !o.house && ok(o.weeks[0]) && !(o.keep && rnd() < .6) && rnd() < reuse);
       if (!o) { o = newOwner(r, u.type, rnd() < .45 ? u.u : 0, calWeek(arr)); if (cantUse(r, o.weeks[0], arr)) { o.weeks[0].wk = calWeek(arr); o.weeks[0].no = o.weeks[0].unit + '-' + p2(calWeek(arr)); o.weeks[0].season = seasonOf(r.code, calWeek(arr)); o.weeks[0].use = 'ANNUAL'; } }
       if (kind !== 'OWN') { // an exchanged week: the owner stays on it, and the guest comes later
         const waiting = arr > S.day + 5 && rnd() < .75, g = waiting ? { last: o.last, first: o.first, phone: '', addr: '', city: '', email: '' } : guest();
@@ -229,6 +242,7 @@
       r.owners.push(n); o.former = true; o.sold = [{ no: w.no, to: n.id, on: S.day - ago }]; r.past = r.past.filter(x => x.owner !== o.id || x.arr < S.day - ago); o.notes = o.notes.filter(q => parse(q.slice(0, 8)) < S.day - ago);
       o.notes.push(fmt(S.day - ago) + ' KMS ' + code.padEnd(4) + 'DEED RECORDED. ' + w.no + ' SOLD TO ACCT ' + n.id); n.notes.push(fmt(S.day - ago) + ' KMS ' + code.padEnd(4) + 'DEED RECORDED. ' + w.no + ' FROM ACCT ' + o.id);
     }
+    houseOf(r);
     for (const x of r.res) if (x.st === 'RES' && x.code === 'EV' && x.arr <= S.day + 1) { Object.assign(x, guest(), { code: 'EX', conf: conf(x.type) }); }
     for (const x of r.res) if (x.arr < S.day) { x.st = end(x) < S.day ? 'OUT' : 'INH'; }
     r.res = r.res.filter(x => x.st !== 'OUT');
@@ -288,7 +302,7 @@
     if (f === 'OVERBOOK' || f === 'UNIT SHUT' || !u) return x.id + ' ' + (f || 'NO ROOM') + '. BLOCK AN OPEN UNIT FIRST';
     if (unitOf(r, u).st !== 'CLEAN') return 'UNIT ' + u + ' IS ' + unitOf(r, u).st + '. SEE MENU 11';
     if (x.code === 'EV') return 'NO GUEST ON FILE. THIS WEEK IS STILL WAITING TO BE FILLED';
-    if (x.code === 'BB' && !x.owner) return 'BULK BANK WEEK. NO OWNER HAS BEEN GIVEN IT';
+    if (x.code === 'BB' && x.held) return 'BULK BANK WEEK. NO OWNER HAS BEEN GIVEN IT';
     const o = x.owner && ['RT', 'BT', 'BB'].includes(x.code) && owner(r, x.owner);
     if (o && o.bal > 0) return 'ACCT ' + o.id + ' OWES ' + usd(o.bal) + '. POST IT IN MENU 13';
     if (f && !force) return x.id + ' CHANGES ROOMS MID-STAY. F8 TO CHECK IN ANYWAY';
@@ -313,6 +327,7 @@
     const x = { ...f, st: 'RES', rooms: Array(f.n).fill(0) }, u = f.unit; delete x.unit;
     if (u) { const e = block(r, x, u); if (e) return { err: e }; } else if (!D.RESORTS[r.code].blocks) { const e = autoRoom(r, x); if (e) return { err: e }; }
     const y = addRes(r, { ...x, mine: true }); if (f.rate == null) y.rate = rateFor(r, y.code, y.utype, y.arr);
+    if (y.code === 'BB' && (owner(r, y.owner) || {}).house) y.held = true;
     const due = depositDue(r, y); if (due && y.card.c4) { y.paid = due; earn('rent', due); }
     return { x: y };
   }
@@ -416,7 +431,7 @@
   // ---- tickets -----------------------------------------------------------
   const nm = x => x.first[0] + x.first.slice(1).toLowerCase() + ' ' + x.last[0] + x.last.slice(1).toLowerCase();
   const spell = x => x.last + ', ' + x.first;
-  const own = (r, f) => shuffle(r.owners).find(o => !o.former && !o.coll && !S.tickets.some(t => t.acct === o.id) && f(o));
+  const own = (r, f) => shuffle(r.owners).find(o => !o.former && !o.coll && !o.house && !S.tickets.some(t => t.acct === o.id) && f(o));
   const MAKE = {
     RENTAL(r) {
       const s = openStay(r, 1, 24, [2, 3, 3, 4, 5, 7]); if (!s) return null;
@@ -494,7 +509,7 @@
     // The owner never read the rental agreement.
     BULKBANK(r) {
       const b = bankList(r); if (!b.list.length) return null;
-      return { via: 'note', title: 'Year end: ' + b.y + ' bulk bank', who: { last: 'BULK BANK', first: String(b.y) }, year: b.y, list: b.list, text: `Time to book the ${b.y} bulk bank. Each week below is its own reservation: refer OTHER, code BB, 7 nights, name BULK BANK. It is the space we give owners who miss their week.` };
+      return { via: 'note', title: 'Year end: ' + b.y + ' bulk bank', who: { last: b.h.last, first: b.h.first }, acct: b.h.id, year: b.y, list: b.list, text: `Time to book the ${b.y} bulk bank on the resort's own account, ${b.h.id}. Each week below is its own reservation: refer OWNER, code BB, 7 nights. It is the space we give owners who miss their week.` };
     },
     BANKUSE(r) {
       if (!r.res.some(bankOpen) && rnd() > .25) return null; // once the bank is gone, word gets around
@@ -680,7 +695,7 @@
       case 'AGREE': { const w = o.weeks.find(w => w.st === 'OPEN' && !w.agree); if (!w) return false; w.agree = true; ownerNote(o, 'RENTAL AGREEMENT ON FILE FOR ' + w.no, by, r.code); return true; }
       case 'NOTE': ownerNote(o, 'GUEST SAYS ' + t.word.toUpperCase(), by, r.code); return true;
       case 'COLLECT': giveNumber(o, by); return true;
-      case 'BULKBANK': t.list.forEach((g, i) => { if (t.ok && t.ok[i]) return; const u = isFree(r, g.unit, g.arr, 7) ? g.unit : (freeUnits(r, g.utype, g.arr, 7, null, true)[0] || {}).u; book(r, { type: 'OTH', code: 'BB', rate: 0, conf: '', last: 'BULK BANK', first: String(t.year), arr: g.arr, n: 7, utype: g.utype, unit: u || 0, by, card: {}, confirm: '0' }); }); return !CHECK.BULKBANK(r, t);
+      case 'BULKBANK': t.list.forEach((g, i) => { if (t.ok && t.ok[i]) return; const u = isFree(r, g.unit, g.arr, 7) ? g.unit : (freeUnits(r, g.utype, g.arr, 7, null, true)[0] || {}).u; const h = houseOf(r); book(r, { type: 'OWN', code: 'BB', rate: 0, conf: '', owner: h.id, last: h.last, first: h.first, arr: g.arr, n: 7, utype: g.utype, unit: u || 0, by, card: {}, confirm: '0' }); }); return !CHECK.BULKBANK(r, t);
       case 'BANKUSE': { const y = r.res.filter(bankOpen).sort((a, b) => a.arr - b.arr)[0]; return !!y && !giveBank(r, y, o, by); }
       case 'CANCEL': return !cancel(r, x);
       case 'REPAIR': { for (let d = t.from2; d < t.from2 + t.n; d++) for (const y of inUnit(r, t.unit, d)) { const u = freeUnits(r, y.utype, y.arr, y.n, y, true).find(u => u.u !== t.unit); if (!u || block(r, y, u.u)) return false; } return !addOoo(r, t.unit, t.from2, t.n, 'REPAIR'); }
@@ -857,7 +872,7 @@
     const occ = {}; for (const code in S.resorts) { const r = R(code); occ[code] = [r.res.filter(x => x.st === 'INH').length, r.units.length]; }
     (S.hist = S.hist || []).push({ d: S.day, rent: rep.rent, fees: rep.fees, maint: rep.maint, prog: rep.prog, bonus: rep.bonus, cost: rep.cost.reduce((n, c) => n + c[1], 0) + rep.spent, rn: rep.rn, occ }); if (S.hist.length > 450) S.hist.shift();
     S.day++; S.min = OPEN;
-    if (dt(S.day).getUTCMonth() === 0 && dt(S.day).getUTCDate() === 1) for (const code in S.resorts) { const r = R(code); for (const o of r.owners) for (const w of o.weeks) { const x = w.res && r.res.find(x => x.id === w.res && live(x)); if (w.missed) w.missed = 0; const y0 = year(S.day) - 1; if (!x && w.st === 'OPEN' && !w.agree && !o.former && (w.use === 'ANNUAL' || (w.use === 'ODD') === (y0 % 2 === 1))) { w.missed = y0; ownerNote(o, 'WEEK ' + w.no + ' NOT USED IN ' + y0); } if (!x) { w.st = 'OPEN'; w.res = 0; } if (w.escrow) { ownerNote(o, 'ESCROW CHECK MAILED ' + usd(w.escrow)); w.escrow = 0; } } } // a new use year
+    if (dt(S.day).getUTCMonth() === 0 && dt(S.day).getUTCDate() === 1) for (const code in S.resorts) { const r = R(code); for (const o of r.owners) for (const w of o.weeks) { const x = w.res && r.res.find(x => x.id === w.res && live(x)); if (w.missed) w.missed = 0; const y0 = year(S.day) - 1; if (!x && w.st === 'OPEN' && !w.agree && !o.former && !o.house && (w.use === 'ANNUAL' || (w.use === 'ODD') === (y0 % 2 === 1))) { w.missed = y0; ownerNote(o, 'WEEK ' + w.no + ' NOT USED IN ' + y0); } if (!x) { w.st = 'OPEN'; w.res = 0; } if (w.escrow) { ownerNote(o, 'ESCROW CHECK MAILED ' + usd(w.escrow)); w.escrow = 0; } } } // a new use year
     S.today = blank(); S.events = []; S.lastRep = rep;
     for (const c of S.crew) { c.t = 0; c.busy = 0; }
     if (S.day % 7 === 0) for (const code in S.resorts) { // the rental program books renters into owners' weeks three weeks out
@@ -880,8 +895,8 @@
       r.past.push(...r.res.filter(x => !keep(x)).map(x => small(r, x))); r.res = r.res.filter(keep);
       let spare = r.past.filter(x => !x.owner).length - 250; if (spare > 0) r.past = r.past.filter(x => x.owner || spare-- <= 0);
       for (const o of r.owners) if (o.bal && !o.coll && !o.former && rnd() < .0015) toCollections(o, S.day);
-      for (const o of r.owners) if (!o.former && !o.bal && rnd() < .035) { o.bal = assess(o); ownerNote(o, 'MAINT FEE BILLED ' + usd(o.bal)); }
-      if (r.owners.filter(o => !o.former && o.weeks.some(w => w.st === 'OPEN' && !w.agree && (w.use === 'ANNUAL' || (w.use === 'ODD') === (year(S.day) % 2 === 1)))).length < 14) newOwner(r, pick(r.units).type, 0).keep = true;
+      for (const o of r.owners) if (!o.former && !o.house && !o.bal && rnd() < .035) { o.bal = assess(o); ownerNote(o, 'MAINT FEE BILLED ' + usd(o.bal)); }
+      if (r.owners.filter(o => !o.former && !o.house && o.weeks.some(w => w.st === 'OPEN' && !w.agree && (w.use === 'ANNUAL' || (w.use === 'ODD') === (year(S.day) % 2 === 1)))).length < 14) newOwner(r, pick(r.units).type, 0).keep = true;
       extend(r, S.day + 32);
     }
     schedule(); trip(0); tick(1);
@@ -899,11 +914,11 @@
     for (const k of ['crew', 'prog', 'rn']) S.today[k] = S.today[k] || 0;
     if (!S.crew) { S.crew = []; for (const c in S.resorts) nightHire(c, c === 'PDC'); S.apps = [applicant(), applicant(), applicant()]; }
     for (const c in S.resorts) {
-      const r = S.resorts[c];
+      const r = S.resorts[c]; houseOf(r);
       for (const w of r.owners) for (const k of w.weeks) if (!k.use) { const q = newWeek(r, k.type, k.kind === 'FIXED' ? parseInt(k.no, 10) : 0, +(k.no.match(/-(\d\d)/) || [0, 1])[1]); Object.assign(k, { no: q.no, unit: q.unit, wk: q.wk, season: 'RED', use: 'ANNUAL', escrow: 0 }); if (k.st === 'BANKED') k.st = 'OPEN'; S.fmt3 = true; }
       if (S.fmt3) { for (const x of r.res) if (x.type === 'RNT' && x.code) x.code = x.code === 'R1' ? 'RR' : 'R1'; }
       if (r.past) continue; r.past = [];
-      for (const w of r.owners) { w.email = ''; w.notes = [...(w.hist || []).filter(h => !/STAYED/.test(h)).map(h => h.replace(/^(\S+) /, '$1 SYS     ')), ...w.notes]; delete w.hist; bygone(r, w); }
+      for (const w of r.owners) { w.email = ''; w.notes = [...(w.hist || []).filter(h => !/STAYED/.test(h)).map(h => h.replace(/^(\S+) /, '$1 SYS     ')), ...w.notes]; delete w.hist; if (!w.house) bygone(r, w); }
       for (const x of r.res) {
         const w = x.owner && owner(r, x.owner); x.code = x.type === 'RNT' ? 'RR' : x.type === 'OWN' ? 'RT' : 'EX'; x.mine = x.by === 'DESK'; x.by = x.by === 'DESK' ? (S.user || 'DSK').slice(0, 3) : x.by.slice(0, 3);
         Object.assign(x, { addr: w ? w.addr : street(), city: w ? w.city : pick(D.CITY), email: '', card: x.type === 'RNT' ? newCard() : {}, confirm: '1' }); x.paid = x.st === 'RES' ? 0 : total(x);
@@ -913,5 +928,5 @@
     return S;
   }
 
-  G.SIM = { giveNumber, giveBank, bankOpen, unclaimed, rackOn, seasonAt, SPCT, MONEY_AT, autoSolve, HIRE_AT, LEVEL, hire, letGo, setJob, takeBack, nightClerk, WEEKS, YEARS, coming, cantUse, seasonOf, transfer, year, calWeek, careerWeek, rankAt, nextRank, yearDue, takeOff, full, bookings, rateFor, total, owed, depositDue, lastCancel, ownerNote, earn, cents, pcDue, moveToPc, start, load, get S() { return S; }, OPEN, CLOSE, fmt, dow, say, parse, clock, usd, R, rank, unitOf, live, end, res, owner, who, inUnit, oooOn, nightOpen, openRun, isFree, freeUnits, noRoom, split, clash, whole, flag, status, segs, vacancy, exceptions, block, unblock, change, cancel, checkIn, checkOut, book, pay, addOoo, buy, worth, demand, decline, CANSAYNO, trip, tick, wait, pending, audit, addTicket, nm, MAKE, dt };
+  G.SIM = { giveNumber, giveBank, houseOf, bankOpen, unclaimed, rackOn, seasonAt, SPCT, MONEY_AT, autoSolve, HIRE_AT, LEVEL, hire, letGo, setJob, takeBack, nightClerk, WEEKS, YEARS, coming, cantUse, seasonOf, transfer, year, calWeek, careerWeek, rankAt, nextRank, yearDue, takeOff, full, bookings, rateFor, total, owed, depositDue, lastCancel, ownerNote, earn, cents, pcDue, moveToPc, start, load, get S() { return S; }, OPEN, CLOSE, fmt, dow, say, parse, clock, usd, R, rank, unitOf, live, end, res, owner, who, inUnit, oooOn, nightOpen, openRun, isFree, freeUnits, noRoom, split, clash, whole, flag, status, segs, vacancy, exceptions, block, unblock, change, cancel, checkIn, checkOut, book, pay, addOoo, buy, worth, demand, decline, CANSAYNO, trip, tick, wait, pending, audit, addTicket, nm, MAKE, dt };
 })(globalThis);

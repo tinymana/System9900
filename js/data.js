@@ -25,7 +25,7 @@
     RT: { name: 'REGULAR TIME', f: 0, for: ['OWN'] }, BT: { name: 'BONUS TIME', f: .5, for: ['OWN'] }, VT: { name: 'VACATION TIME', f: .7, for: ['OWN'] }, RV: { name: 'RENTED BY OWNER', f: 0, for: ['OWN', 'RNT'] },
     RR: { name: 'RACK RATE', f: 1, for: ['RNT'] }, R1: { name: 'RENTAL 10% OFF', f: .9, for: ['RNT'] }, R2: { name: 'RENTAL 20% OFF', f: .8, for: ['RNT'] }, R3: { name: 'RENTAL 30% OFF', f: .7, for: ['RNT'] }, R4: { name: 'RENTAL 40% OFF', f: .6, for: ['RNT'] }, R5: { name: 'RENTAL 50% OFF', f: .5, for: ['RNT'] },
     EV: { name: 'EXCHANGED, WAITING FOR A GUEST', f: 0, for: ['OWN', 'RCI', 'II', 'OTH'] }, EX: { name: 'EXCHANGE GUEST', f: 0, for: ['RCI', 'II', 'OTH'] },
-    BB: { name: 'BULK BANK', f: 0, for: ['OTH', 'OWN'] },
+    BB: { name: 'BULK BANK', f: 0, for: ['OWN'] },
   };
   // Who gets which rental code. Shown in the resort guide.
   const RATEFOR = [['RR', 'RACK RATE'], ['R1', 'AAA'], ['R2', 'STAYS OF 7 NIGHTS OR MORE'], ['R3', 'SENT BY AN OWNER'], ['R4', 'RESORT EMPLOYEES'], ['R5', 'MANAGER ONLY']];
@@ -73,7 +73,7 @@
     NOTE: ['Menu 13 and the account number.', 'N on the week line, then F1.', 'Your initials, your code, the note, Enter.'],
     CANCEL: ['Menu 1 and the reservation number.', '10 cancels it. Type 10 again to confirm.'],
     ESCROW: ['Menu 13 and the account. O shows the rental, and N shows what it brought in.', 'The agreement gives the company 10%. Explain it, then F1 in N to note that you did.', 'Or tell them no. The agreement stands.'],
-    BULKBANK: ['Menu 2 for each week on the list. One reservation each.', 'Refer OTHER, code BB, 7 nights, last name BULK BANK.', 'Block the room on the list. Yes, every one by hand.'],
+    BULKBANK: ['Menu 2 for each week on the list. One reservation each.', 'Refer OWNER, code BB, 7 nights, and the resort account in Conf/Acct.', 'Block the room on the list. Yes, every one by hand.'],
     BANKUSE: ['Menu 3, then F7 for the bulk bank.', 'Put 1 beside an open BB week and type their account.', 'If the bank is all given out, tell them no.'],
     COLLECT: ['Menu 13 and the account number.', 'It is in collections. The desk cannot take money or book weeks on it.', 'C on the week line shows the agency and the number to give them.'],
     BONUS: ['Menu 13 and the account number.', 'D beside any week, then the date and nights.', '2 beside an open unit books it as bonus time, half the nightly rate.'],
